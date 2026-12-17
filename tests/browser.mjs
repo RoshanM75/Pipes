@@ -176,6 +176,23 @@ try {
   await page.getByRole('button', { name: 'Close sidebar' }).click({ position: { x: 337, y: 240 } })
   assert.deepEqual(errors, [])
   console.log('Mobile controls, card and dock passed with no uncaught errors')
+
+  // A browser that blocks WebGL should still get a working diagram.
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
+      return kind === 'webgl2' ? null : getContext.call(this, kind, ...args)
+    }
+  })
+  await page.reload()
+  await page.getByText('2D diagram', { exact: true }).waitFor()
+  await click('Water flow')
+  assert.equal(await page.locator('.water').count(), 10)
+  await click('Valves')
+  await page.getByRole('switch', { name: 'Outlet 2' }).click()
+  assert.equal(await page.locator('.water').count(), 8)
+  assert.deepEqual(errors, [])
+  console.log('Diagram works without WebGL and isolates a closed outlet')
 } finally {
   await browser.close()
   await server.close()

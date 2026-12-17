@@ -32,10 +32,24 @@ import {
 } from 'lucide-react'
 import { pipeline, partsById, outlets, type Valves } from './pipelineData'
 import Viewer from './Viewer'
+import Diagram from './Diagram'
 import { presets, type View } from './Camera'
 import { pieceNames } from './models'
 import { Brand, ManifoldIcon, Thumbnail } from './Artwork'
 import './style.css'
+
+function hasWebGL2() {
+  try {
+    const context = document.createElement('canvas').getContext('webgl2', { antialias: true })
+    context?.getExtension('WEBGL_lose_context')?.loseContext()
+    return Boolean(context)
+  } catch {
+    return false
+  }
+}
+
+const is3D = hasWebGL2()
+const Display = is3D ? Viewer : Diagram
 
 const initialValves = Object.fromEntries(outlets.map((o) => [o.id, true]))
 const componentRows = [
@@ -345,7 +359,7 @@ function App() {
           />
         )}
         <main className="relative flex-1" aria-label="Interactive manifold viewer">
-          <Viewer
+          <Display
             {...{
               amount,
               flow,
@@ -364,36 +378,43 @@ function App() {
             onOrbit={() => setFree(true)}
             onPiece={(i) => setPiece(i === piece ? null : i)}
           />
-          <div ref={menu} className="view-picker">
-            <button
-              className="glass flex items-center gap-2"
-              aria-expanded={views}
-              onClick={() => setViews(!views)}
-            >
-              <Box size={17} />
-              {free ? 'Custom view' : view.name}
-              <ChevronDown size={14} />
-            </button>
-            {views && (
-              <div className="glass menu">
-                {presets.map((name) => (
-                  <button
-                    key={name}
-                    onClick={() => {
-                      if (breakdown) {
-                        setBreakdown(false)
-                        setPiece(null)
-                      }
-                      frame(name)
-                    }}
-                  >
-                    {name}
-                    {!free && name === view.name && <Check size={15} />}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          {!is3D ? (
+            <div className="view-picker glass diagram-label" title="Enable WebGL 2 for 3D orbit">
+              <Layers size={16} />
+              2D diagram
+            </div>
+          ) : (
+            <div ref={menu} className="view-picker">
+              <button
+                className="glass flex items-center gap-2"
+                aria-expanded={views}
+                onClick={() => setViews(!views)}
+              >
+                <Box size={17} />
+                {free ? 'Custom view' : view.name}
+                <ChevronDown size={14} />
+              </button>
+              {views && (
+                <div className="glass menu">
+                  {presets.map((name) => (
+                    <button
+                      key={name}
+                      onClick={() => {
+                        if (breakdown) {
+                          setBreakdown(false)
+                          setPiece(null)
+                        }
+                        frame(name)
+                      }}
+                    >
+                      {name}
+                      {!free && name === view.name && <Check size={15} />}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           {!panel && (
             <div className="zoom glass">
               <button
@@ -622,7 +643,7 @@ function App() {
             </nav>
             <div className="hints flex items-center justify-center">
               <Move3d />
-              Drag to orbit
+              {is3D ? 'Drag to orbit' : 'Enable WebGL 2 for 3D'}
               <i />
               <Mouse />
               Scroll to zoom
@@ -644,8 +665,11 @@ function App() {
         <h2>Viewer help</h2>
         <h3>Explore the manifold</h3>
         <p>
-          Drag to orbit. Scroll or pinch to zoom. Select a part in the viewer or sidebar to inspect
-          it. The numbered markers open guide steps.
+          {is3D
+            ? 'Drag to orbit. Scroll or pinch to zoom.'
+            : 'WebGL 2 is unavailable. The interactive 2D diagram supports zoom, part selection, valve controls and the guide.'}{' '}
+          Select a part in the viewer or sidebar to inspect it. The numbered markers open guide
+          steps.
         </p>
         <p>
           Choose Water flow to see direction. Turn an orange handle or use the outlet switches. With

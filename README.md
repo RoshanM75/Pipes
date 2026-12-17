@@ -6,7 +6,7 @@ An interactive 3D viewer for one four-way irrigation manifold. Follow a 20 mm HD
 
 ## Run locally
 
-Use Node.js 22.13+ or 24 LTS, npm and a browser with WebGL 2. From the repository root, run
+Use Node.js 22.13+ or 24 LTS, npm and a modern browser. The 3D view needs WebGL 2. Browsers without it automatically use an interactive 2D diagram with the same parts and valve controls. From the repository root, run
 
 ```sh
 npm ci

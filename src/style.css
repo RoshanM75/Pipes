@@ -962,3 +962,56 @@ canvas:active {
   margin-top: 26px;
   margin-left: -34px;
 }
+.diagram-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  height: 38px;
+  padding: 0 13px;
+  font-weight: 550;
+  color: var(--soft);
+  border-radius: 10px;
+}
+.drawing {
+  position: absolute;
+  inset: 74px 7% 130px;
+  display: grid;
+  place-items: center;
+}
+.drawing svg {
+  overflow: visible;
+  transition: transform 0.18s;
+  position: absolute;
+}
+.drawing.separated {
+  bottom: 175px;
+}
+.drawing.detail {
+  right: 318px;
+  bottom: 130px;
+}
+.pick {
+  cursor: pointer;
+  transition: opacity 0.25s;
+}
+.pick:hover {
+  filter: brightness(1.09);
+}
+.water {
+  animation: move-water 0.55s linear infinite;
+}
+@keyframes move-water {
+  to {
+    stroke-dashoffset: -0.7;
+  }
+}
+@container (max-width:760px) {
+  .drawing {
+    inset: 55px 3% 110px;
+  }
+  .drawing.detail {
+    right: 3%;
+    bottom: 310px;
+  }
+}
