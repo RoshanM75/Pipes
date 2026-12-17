@@ -4,9 +4,14 @@ import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  root: 'src',
+  publicDir: '../public',
   base: './',
   build: {
-    license: { fileName: 'THIRD-PARTY-NOTICES.md' },
+    outDir: '../dist',
+    emptyOutDir: true,
+    assetsDir: 'site',
+    license: { fileName: 'site/THIRD-PARTY-NOTICES.md' },
     rollupOptions: {
       output: {
         manualChunks(id) {

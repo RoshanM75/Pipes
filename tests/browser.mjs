@@ -3,7 +3,7 @@ import { chromium } from 'playwright'
 import { preview } from 'vite'
 import { layout, pipeline } from '../src/pipelineData.ts'
 
-const server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
+const server = await preview({ base: '/Pipes/', preview: { host: '127.0.0.1', port: 0 } })
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH,
   args: ['--enable-unsafe-swiftshader'],
@@ -33,7 +33,14 @@ try {
     })
     window.object = (name) => window.model?.getObjectByName(name)
   })
-  await page.goto(server.resolvedUrls.local[0])
+  const url = server.resolvedUrls.local[0]
+  assert.equal(new URL(url).pathname, '/Pipes/')
+  page.on('response', (res) => {
+    if (!res.url().startsWith(url) || res.status() >= 400) {
+      errors.push(res.status() + ' ' + res.url())
+    }
+  })
+  await page.goto(url)
   const click = (name) => page.getByRole('button', { name, exact: true }).click()
   const waitFor = async (fn, arg) => page.waitForFunction(fn, arg, { timeout: 45000 })
   const point = async (name) =>

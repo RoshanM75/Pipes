@@ -1,5 +1,7 @@
 # Pipes
 
+[Open the four-way manifold on GitHub Pages](https://roshanm75.github.io/Pipes/)
+
 An interactive 3D viewer for one four-way irrigation manifold. Follow a 20 mm HDPE inlet through a Poly MTA, the manifold and four Poly FTAs to four 20 mm outlet pipes. Both adapter types are listed as ¾″ × 20 mm. The sidebar shows one assembly run and the component counts for that run.
 
 ## Run locally
@@ -12,6 +14,18 @@ npm run dev
 ```
 
 Open the local URL printed by Vite. No API key or external 3D model is required.
+
+## Publish to GitHub Pages
+
+Pages serves the root of `main`. The source entry point is `src/index.html`. After changing the viewer, run
+
+```sh
+npm run build:pages
+```
+
+Commit the generated root `index.html` and the entire `site/` directory together with your source changes, including deletions of stale hashed assets. Pushing to `main` publishes that snapshot. Keep `.nojekyll` in place. Relative asset URLs work under the case-sensitive `/Pipes/` project path.
+
+Use `npm run dev` for day-to-day edits. The regular `npm run build` and `npm run test:browser` commands leave the published snapshot untouched.
 
 ## Explore the assembly
 
@@ -50,4 +64,4 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-The browser check builds the app, starts a local preview, drives the controls and checks the rendered Three.js scene. Set `CHROMIUM_PATH` to use an existing Chromium executable.
+The browser check builds the app, starts a local preview at the same /Pipes/ path as GitHub Pages, drives the controls and checks the rendered Three.js scene. Set `CHROMIUM_PATH` to use an existing Chromium executable.
