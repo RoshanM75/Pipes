@@ -3,12 +3,31 @@ export type Point = [number, number, number]
 export type Port = {
   position: Point
   axis: Point
-  type: 'pipe' | 'compression' | 'male' | 'female' | 'boundary'
+  type: 'pipe' | 'compression' | 'male' | 'female' | 'boundary' | 'barb' | 'wall' | 'socket'
   valve?: string
 }
+export const shapes = {
+  pipe: 'HDPE pipe',
+  ldpe: 'LDPE pipe',
+  mta: 'Poly MTA',
+  fta: 'Poly FTA',
+  tee: 'Compression tee',
+  elbow: 'Compression elbow',
+  reducer: 'Reducing socket',
+  bush: 'Reducing bush',
+  barb: 'Barbed adapter',
+  valve: 'Ball valve',
+  offtake: 'Offtake valve',
+} as const
+export type Shape = keyof typeof shapes
+export type Dimension = { value: number; unit: 'mm' | 'in' }
 export type Part = {
+  turn?: number
+  reverse?: boolean
+  dimensions?: Dimension[]
+
   id: string
-  mesh: 'pipe' | 'mta' | 'manifold' | 'fta'
+  mesh: Shape | 'manifold' | 'wall' | 'tank' | 'pump' | 'filter'
   glb?: `${string}.glb`
   name: string
   size: string
@@ -20,6 +39,8 @@ export type Part = {
 type Endpoint = [part: string, port: string]
 export type Link = { from: Endpoint; to: Endpoint; label: string }
 export type Assembly = {
+  note?: string
+  spec?: string
   title: string
   runs: number
   anchor: string
@@ -150,8 +171,10 @@ export function flowRoutes(data: Assembly, valves: Valves) {
   const active = new Set<Link>()
   const visit = (id: string): boolean => {
     const part = data.parts.find((p) => p.id === id)!
-    let live = Object.values(part.ports).some((p) => p.type === 'boundary' && id !== data.source)
-    for (const link of data.links.filter((l) => l.from[0] === id)) {
+    const outgoing = data.links.filter((l) => l.from[0] === id)
+    const lastGate = part.ports.out?.valve
+    let live = !outgoing.length && (!lastGate || valves[lastGate])
+    for (const link of outgoing) {
       const gate = part.ports[link.from[1]].valve
       if ((!gate || valves[gate]) && visit(link.to[0])) {
         active.add(link)
@@ -167,5 +190,5 @@ export function flowRoutes(data: Assembly, valves: Valves) {
 export const partsById = Object.fromEntries(pipeline.parts.map((p) => [p.id, p]))
 export const assembled = layout(pipeline, 0)
 export const separated = layout(pipeline, 1)
-export const portsAt = (end: Endpoint, origins: Layout) =>
-  add(origins[end[0]], partsById[end[0]].ports[end[1]].position)
+export const portsAt = (end: Endpoint, origins: Layout, parts = partsById) =>
+  add(origins[end[0]], parts[end[0]].ports[end[1]].position)

@@ -1,0 +1,45 @@
+// Only rasterize the selected page. Keep the original file in this tab.
+export async function preview(file: File, page: number) {
+  if (file.size > 25 * 1024 ** 2) throw Error('Choose a file smaller than 25 MB.')
+  const canvas = document.createElement('canvas')
+  let pages = 1
+  if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+    const [pdf, worker] = await Promise.all([
+      import('pdfjs-dist'),
+      import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
+    ])
+    pdf.GlobalWorkerOptions.workerSrc = worker.default
+    const task = pdf.getDocument({
+      data: await file.arrayBuffer(),
+      useWasm: false,
+      useSystemFonts: true,
+    })
+    try {
+      const doc = await task.promise
+      pages = doc.numPages
+      const selected = await doc.getPage(page)
+      const natural = selected.getViewport({ scale: 1 })
+      const viewport = selected.getViewport({
+        scale: Math.min(3, 1800 / Math.max(natural.width, natural.height)),
+      })
+      canvas.width = Math.ceil(viewport.width)
+      canvas.height = Math.ceil(viewport.height)
+      await selected.render({ canvas, viewport }).promise
+    } finally {
+      await task.destroy()
+    }
+  } else {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type))
+      throw Error('Supported inputs are JPEG, PNG, WebP and PDF.')
+    const image = await createImageBitmap(file)
+    const scale = Math.min(1, 1800 / Math.max(image.width, image.height))
+    canvas.width = Math.max(1, Math.round(image.width * scale))
+    canvas.height = Math.max(1, Math.round(image.height * scale))
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = 'white'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+    image.close()
+  }
+  return { pages, image: canvas.toDataURL('image/jpeg', 0.92) }
+}

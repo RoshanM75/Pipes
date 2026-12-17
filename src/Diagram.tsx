@@ -1,6 +1,7 @@
+import { useAssembly, extent } from './AssemblyContext'
 import { useEffect, useState } from 'react'
 import type { ViewerProps } from './Viewer'
-import { layout, pipeline, outlets, portsAt, flowRoutes, type Point } from './pipelineData'
+import { layout, type Part, outlets, flowRoutes, type Point } from './pipelineData'
 import { pieceNames } from './models'
 
 // A fixed projection for devices that cannot create a WebGL context.
@@ -189,7 +190,129 @@ function Breakdown({ piece, onPiece, valves }: ViewerProps) {
   )
 }
 
+function axis(turn: number) {
+  const i = ((turn % 4) + 4) % 4
+  return [axial, header + ' rotate(180)', axial + ' rotate(180)', header][i]
+}
+function Fitting({ p, s }: { p: Part; s: ViewerProps }) {
+  const m = p.mesh,
+    t = p.turn ?? 0
+  const size = p.dimensions?.find((d) => d.unit === 'mm')?.value ?? 20
+  const r = 0.335 * Math.max(0.53, Math.min(1.55, size / 20))
+  if (m === 'pipe' || m === 'ldpe')
+    return (
+      <g transform={axis(t)}>
+        <Sleeve start={-1.43} end={1.43} r={r} bore={r * 0.75} />
+        <path
+          d={'M' + -r * 0.55 + ' -1.3v2.86'}
+          stroke={m === 'ldpe' ? '#19b68a' : '#279dff'}
+          strokeWidth=".04"
+        />
+      </g>
+    )
+  if (m === 'mta' || m === 'fta')
+    return (
+      <g
+        transform={axis(t + (p.reverse ? 2 : 0)) + (p.size.startsWith('½') ? ' scale(.85 1)' : '')}
+      >
+        <Adapter male={m === 'mta'} />
+      </g>
+    )
+  if (m === 'tee' || m === 'elbow' || m === 'reducer') {
+    return (
+      <>
+        <circle r=".48" fill="url(#poly)" />
+        {Object.entries(p.ports).map(([key, port]) => (
+          <g
+            key={key}
+            transform={axis(key === 'in' ? t + 2 : key === 'branch' || m === 'elbow' ? t - 1 : t)}
+          >
+            <Sleeve start={0} end={0.44} r={0.4} />
+            <Collar
+              start={0.35}
+              end={1}
+              r={port.type === 'female' ? 0.46 : m === 'reducer' && key === 'in' ? 0.69 : 0.565}
+            />
+          </g>
+        ))}
+      </>
+    )
+  }
+  if (m === 'wall')
+    return (
+      <path
+        d="M-1.29 -.62 L1.29 -1.84 V.64 L-1.29 1.86Z"
+        fill="#488fb8"
+        stroke="#215581"
+        strokeWidth=".1"
+      />
+    )
+  if (m === 'pump' || m === 'filter')
+    return (
+      <>
+        <g transform={axial}>
+          <Sleeve start={-1} end={0.32} r={1.02} />
+          <ellipse cy=".32" rx=".94" ry=".54" fill={m === 'pump' ? '#286ead' : '#54667e'} />
+        </g>
+        {p.id === 'normal' ? (
+          <>
+            <g transform={header}>
+              <Sleeve start={-1.58} end={1.58} r={0.46} />
+            </g>
+            {[-1.36, 1.36].map((x) => (
+              <g key={x} transform={position([x, 0, 0.5]) + ' ' + axial}>
+                <Threads start={0} />
+              </g>
+            ))}
+          </>
+        ) : (
+          <g transform={axial}>
+            <Collar start={0.3} end={1} r={p.size.includes('32') ? 0.75 : 0.6} />
+          </g>
+        )}
+      </>
+    )
+  if (m === 'tank' || m === 'bush')
+    return (
+      <g transform={axis(t)}>
+        <Threads start={m === 'tank' ? -1 : -0.68} />
+        <Sleeve start={-0.52} end={0.21} r={m === 'tank' ? 0.83 : 0.65} />
+        <Collar start={0.15} end={m === 'tank' ? 1 : 0.68} r={0.53} />
+      </g>
+    )
+  const gate = p.ports.out.valve
+  return (
+    <>
+      <g transform={axis(t)}>
+        {m === 'valve' ? (
+          <Collar start={-1} end={1} r={0.49} />
+        ) : (
+          <>
+            <Threads start={-1} />
+            <Sleeve start={-0.52} end={0.34} r={gate ? 0.48 : 0.37} />
+            {[0.3, 0.48, 0.66, 0.84].map((z) => (
+              <Sleeve key={z} start={z} end={z + 0.16} r={0.285} />
+            ))}
+          </>
+        )}
+      </g>
+      {gate && (
+        <g
+          transform={'translate(0 -.43) rotate(' + (t % 2 ? 116 : 0) + ')'}
+          onClick={(e) => {
+            e.stopPropagation()
+            s.toggle(gate)
+          }}
+        >
+          <Handle open={s.valves[gate]} />
+        </g>
+      )}
+    </>
+  )
+}
+
 export default function Diagram(s: ViewerProps) {
+  const { pipeline, portsAt, path, manifold, labels } = useAssembly()
   const [zoom, setZoom] = useState(1)
   useEffect(
     () => setZoom((old) => (s.view.zoom ? Math.max(0.55, Math.min(2.4, old * s.view.zoom)) : 1)),
@@ -200,9 +323,20 @@ export default function Diagram(s: ViewerProps) {
   const live = flowRoutes(pipeline, s.valves)
   const width = 11.55 + 4.1 * s.amount,
     height = 8.6 + 3.3 * s.amount
+  const corners = pipeline.parts.flatMap((p) => extent(p, origins[p.id]).map(project))
+  const xs = corners.map((v) => v[0]),
+    ys = corners.map((v) => v[1])
+  const bounds = [
+    Math.min(...xs) - 0.75,
+    Math.min(...ys) - 0.9,
+    Math.max(...xs) - Math.min(...xs) + 1.5,
+    Math.max(...ys) - Math.min(...ys) + 1.8,
+  ]
   const viewBox = s.breakdown
     ? '-5 -4.45 9.5 9'
-    : `${1.36 - width / 2} ${0.66 - height / 2} ${width} ${height}`
+    : !manifold
+      ? bounds.join(' ')
+      : `${1.36 - width / 2} ${0.66 - height / 2} ${width} ${height}`
   const pinOffsets = [
     [0.72, -1.2],
     [-0.48, -1.48],
@@ -220,7 +354,7 @@ export default function Diagram(s: ViewerProps) {
         width="100%"
         height="100%"
         style={{ transform: 'scale(' + zoom + ')' }}
-        aria-label="Interactive manifold diagram"
+        aria-label="Interactive piping diagram"
       >
         <defs>
           <filter id="shadow" x="-20%" y="-20%" width="150%" height="160%">
@@ -291,16 +425,7 @@ export default function Diagram(s: ViewerProps) {
                       ))}
                     </>
                   ) : (
-                    <g transform={axial}>
-                      {p.mesh === 'pipe' ? (
-                        <>
-                          <Sleeve start={-1.43} end={1.43} r={0.335} bore={0.25} />
-                          <path d="M-.195 -1.3v2.86" stroke="#279dff" strokeWidth=".04" />
-                        </>
-                      ) : (
-                        <Adapter male={p.mesh === 'mta'} />
-                      )}
-                    </g>
+                    <Fitting p={p} s={s} />
                   )}
                 </g>
               ))}
@@ -318,7 +443,7 @@ export default function Diagram(s: ViewerProps) {
                       strokeWidth=".031"
                     />
                     <circle cx={x} cy={y} r=".058" fill={blue} />
-                    {i < 4 && (
+                    {i < labels.length && (
                       <text
                         x={(x + u) / 2 + (i < 2 ? 0.44 : -0.6)}
                         y={(y + v) / 2 + (i < 2 ? -0.39 : 0.53)}
@@ -338,12 +463,8 @@ export default function Diagram(s: ViewerProps) {
               })}
             {s.flow &&
               [...live].map((link) => {
-                const [a] = link.from,
-                  [b] = link.to
-                const begin = a === pipeline.source ? portsAt([a, 'in'], origins) : origins[a]
-                const end = b.startsWith('pipe-') ? portsAt([b, 'out'], origins) : origins[b]
-                const bend = portsAt(link.from, origins)
-                const d = `M${project(begin)} L${project([bend[0], 0, begin[2]])} L${project(end)}`
+                const b = link.to[0]
+                const d = 'M' + path(link, origins).map(project).join(' L')
                 return (
                   <g key={b} pointerEvents="none" fill="none" strokeLinecap="round">
                     <path d={d} stroke="#087bfb" strokeWidth=".18" />
@@ -361,13 +482,15 @@ export default function Diagram(s: ViewerProps) {
               !s.flow &&
               !s.connections &&
               pipeline.steps.map((step, i) => {
-                const [dx, dy] = pinOffsets[i]
+                const [dx, dy] = pinOffsets[i % 3]
                 const origin = origins[step.targets[0]]
                 return (
                   <g
                     key={i}
                     className="pick"
-                    transform={position(i === 1 ? [2.15, 0.45, 0] : [origin[0], 0.47, origin[2]])}
+                    transform={position(
+                      manifold && i === 1 ? [2.15, 0.45, 0] : [origin[0], 0.47, origin[2]],
+                    )}
                     onClick={() => s.openStep(i)}
                   >
                     <title>{step.title}</title>

@@ -1,9 +1,10 @@
+import { useAssembly } from './AssemblyContext'
 import { ContactShadows, Line } from '@react-three/drei'
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import * as T from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
-import { assembled, separated, pipeline, portsAt, type Part, type Valves } from './pipelineData'
+import { type Part, type Valves } from './pipelineData'
 import { buildModel, pieceNames } from './models'
 import { Routes } from './Routes'
 import Camera, { type View } from './Camera'
@@ -65,10 +66,11 @@ function Item({
   inside: Motion
   settings: ViewerProps
 }) {
+  const { pipeline, assembled, separated } = useAssembly()
   const model = useMemo(() => buildModel(part), [part])
   const { gl, invalidate } = useThree()
   const [hover, setHover] = useState(false)
-  const isValve = part.mesh === 'manifold'
+  const isValve = ['manifold', 'valve', 'offtake'].includes(part.mesh)
   const guided = s.step !== null && pipeline.steps[s.step].targets.includes(part.id)
   const ghost = (s.selected !== null && s.selected !== part.id) || (s.step !== null && !guided)
   const start = useMemo(() => new T.Vector3(...assembled[part.id]), [part])
@@ -224,6 +226,7 @@ function Projections({
   progress: Motion
   inside: Motion
 }) {
+  const { pipeline, assembled, separated, portsAt, manifold, labels } = useAssembly()
   const pos = useMemo(() => new T.Vector3(), [])
   useFrame(({ camera, size }) => {
     camera.updateMatrixWorld()
@@ -242,10 +245,10 @@ function Projections({
         new T.Vector3(...separated[id]),
         progress.current,
       )
-      pos.add(i === 1 ? new T.Vector3(2.12, 0.48, 0) : new T.Vector3(0, 0.51, 0.15))
+      pos.add(manifold && i === 1 ? new T.Vector3(2.12, 0.48, 0) : new T.Vector3(0, 0.51, 0.15))
       place('step' + i)
     })
-    pipeline.links.slice(0, 4).forEach(({ from, to }, i) => {
+    labels.forEach(({ from, to }, i) => {
       const a = new T.Vector3(...portsAt(from, separated))
       const b = new T.Vector3(...portsAt(to, separated))
       pos.set(...portsAt(from, assembled)).lerp(a.lerp(b, 0.5), progress.current)
@@ -260,6 +263,7 @@ function Projections({
 }
 
 function Scene({ settings: s, overlay }: { settings: ViewerProps; overlay: OverlayRef }) {
+  const { pipeline } = useAssembly()
   const progress = useRef(s.amount),
     inside = useRef(0)
   const [landed, setLanded] = useState<number | null>(s.amount)
@@ -280,6 +284,7 @@ function Scene({ settings: s, overlay }: { settings: ViewerProps; overlay: Overl
     <>
       <Lights />
       <Camera
+        pipeline={pipeline}
         view={s.view}
         focus={focus}
         amount={s.amount}
@@ -299,7 +304,7 @@ function Scene({ settings: s, overlay }: { settings: ViewerProps; overlay: Overl
       {!s.breakdown && !s.flow && !focus && landed === s.amount && (
         <ContactShadows
           position={[0, -0.76, 0]}
-          scale={23}
+          scale={pipeline.parts.length > 12 ? 70 : 26}
           opacity={s.dark ? 0.8 : 0.5}
           color="#182534"
           resolution={512}
@@ -313,6 +318,7 @@ function Scene({ settings: s, overlay }: { settings: ViewerProps; overlay: Overl
 }
 
 export default function Viewer(settings: ViewerProps) {
+  const { pipeline, labels } = useAssembly()
   const overlay = useRef<HTMLDivElement>(null)
   const { selected, step, connections, flow, breakdown } = settings
   return (
@@ -335,7 +341,7 @@ export default function Viewer(settings: ViewerProps) {
           pipeline.steps.map((item, i) => (
             <div key={'step' + i} data-marker={'step' + i}>
               <button
-                className={'pin pin-' + i}
+                className={'pin pin-' + (i % 3)}
                 aria-label={'Step ' + (i + 1) + ' · ' + item.title}
                 title={item.title}
                 onClick={() => settings.openStep(i)}
@@ -345,7 +351,7 @@ export default function Viewer(settings: ViewerProps) {
             </div>
           ))}
         {connections &&
-          pipeline.links.slice(0, 4).map(({ label }, i) => (
+          labels.map(({ label }, i) => (
             <span className={'joint joint-' + i} key={'joint' + i} data-marker={'joint' + i}>
               {label}
             </span>

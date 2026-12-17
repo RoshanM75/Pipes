@@ -1,8 +1,9 @@
+import { extent } from './AssemblyContext'
 import { OrbitControls } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useLayoutEffect, useRef, type ComponentRef } from 'react'
 import * as T from 'three'
-import { layout, pipeline, type Point } from './pipelineData'
+import { layout, type Assembly, type Point } from './pipelineData'
 
 const iso: Point = [-0.81, 1.02, 1.05]
 const views: Record<string, Point> = {
@@ -14,6 +15,7 @@ const views: Record<string, Point> = {
 export const presets = Object.keys(views)
 export type View = { name: string; serial: number; zoom?: number }
 type Params = {
+  pipeline: Assembly
   view: View
   focus?: string[]
   breakdown: boolean
@@ -26,7 +28,7 @@ type Params = {
 function framing(
   width: number,
   height: number,
-  { view, focus, breakdown, amount, panel, guide }: Params,
+  { pipeline, view, focus, breakdown, amount, panel, guide }: Params,
 ) {
   const positions = layout(pipeline, amount)
   const selected = focus?.length
@@ -51,15 +53,14 @@ function framing(
       if (selected && !focus!.includes(p.id)) continue
       const [x, y, z] = positions[p.id]
       if (p.mesh === 'manifold') include([x, y + 0.23, z + 0.31], 3.85, 0.84, 1.73)
-      else if (p.mesh === 'pipe') include([x, y, z], 0.34, 0.34, 1.43)
-      else include([x, y, z], 0.64, 0.64, 0.98)
+      else for (const corner of extent(p, [x, y, z])) include(corner, 0.34, 0.34, 0.34)
     }
-  const small = width < 760
+  const small = width <= 760
   const side = panel && !small ? 314 : 0
   const bottom =
     (small ? 95 : 128) +
     (panel && small ? (breakdown ? 221 : guide ? 161 : 197) : !panel && amount > 0 ? 52 : 0)
-  const top = small ? 56 : 72
+  const top = small ? 78 : 72
   const availableWidth = Math.max(150, width - side)
   const availableHeight = Math.max(125, height - top - bottom)
   const size = bounds.getSize(new T.Vector2())
@@ -109,12 +110,12 @@ export default function Camera(props: Params) {
     const from = camera.position.clone().sub(orbit.target).normalize()
     const dir = from.lerp(dest.direction, t).normalize()
     orbit.target.lerp(dest.target, t)
-    camera.position.copy(orbit.target).addScaledVector(dir, 35)
+    camera.position.copy(orbit.target).addScaledVector(dir, 80)
     camera.zoom = T.MathUtils.lerp(camera.zoom, dest.zoom, t)
     camera.updateProjectionMatrix()
     orbit.update()
     if (
-      camera.position.distanceTo(dest.direction.clone().multiplyScalar(35).add(dest.target)) <
+      camera.position.distanceTo(dest.direction.clone().multiplyScalar(80).add(dest.target)) <
         0.002 &&
       Math.abs(camera.zoom - dest.zoom) < 0.01
     )
@@ -126,7 +127,7 @@ export default function Camera(props: Params) {
       ref={controls}
       makeDefault
       enablePan={false}
-      minZoom={6}
+      minZoom={1}
       maxZoom={650}
       minPolarAngle={0.001}
       maxPolarAngle={Math.PI - 0.02}

@@ -55,12 +55,48 @@ export function Thumbnail({ mesh }: { mesh: Part['mesh'] }) {
           <stop offset="1" stopColor="#313b4a" />
         </linearGradient>
       </defs>
-      {mesh === 'pipe' ? (
+      {mesh === 'pipe' || mesh === 'ldpe' ? (
         <g transform="rotate(-32 26 22)">
           <rect x="6" y="15" width="39" height="14" fill={fill} />
           <ellipse cx="45" cy="22" rx="3" ry="7" fill="#273448" />
-          <path d="M6 18h39m-39 9h39" stroke="#0d8dff" strokeWidth="1.4" />
+          <path
+            d="M6 18h39m-39 9h39"
+            stroke={mesh === 'ldpe' ? '#19b68a' : '#0d8dff'}
+            strokeWidth="1.4"
+          />
           <ellipse cx="6" cy="22" rx="3" ry="7" fill="#0f1725" stroke="#596374" strokeWidth="1.3" />
+        </g>
+      ) : mesh === 'tee' || mesh === 'elbow' ? (
+        <g transform="rotate(-22 26 22)">
+          <rect x="19" y="14" width="14" height="24" rx="4" fill={fill} />
+          <rect x="17" y="29" width="18" height="9" rx="2" fill={fill} />
+          <rect x="5" y="9" width={mesh === 'tee' ? 42 : 28} height="15" rx="6" fill={fill} />
+          <rect x="4" y="7" width="12" height="19" rx="2" fill={fill} />
+          {mesh === 'tee' && <rect x="36" y="7" width="12" height="19" rx="2" fill={fill} />}
+          <path d="M16 9v15M19 29h14" stroke="#1683ef" strokeWidth="1.5" />
+        </g>
+      ) : mesh === 'offtake' || mesh === 'valve' || mesh === 'barb' ? (
+        <g transform="rotate(-20 26 22)">
+          <rect x="4" y="19" width="44" height="11" rx="2" fill={fill} />
+          <rect x="13" y="15" width="22" height="19" rx="5" fill={fill} />
+          {[6, 9, 37, 41, 45].map((x) => (
+            <rect key={x} x={x} y="18" width="2" height="13" fill={fill} />
+          ))}
+          {mesh !== 'barb' && (
+            <>
+              <rect x="20" y="8" width="9" height="11" rx="2" fill="#e25212" />
+              <rect x="13" y="7" width="23" height="7" rx="3.5" fill="#ff7c25" />
+            </>
+          )}
+        </g>
+      ) : mesh === 'wall' ? (
+        <path d="M9 15L42 4v26L9 41Z" fill="#78b7d6" stroke="#3c85b0" strokeWidth="1.5" />
+      ) : mesh === 'pump' || mesh === 'filter' ? (
+        <g transform="rotate(23 26 22)">
+          <rect x="5" y="8" width="29" height="28" rx="5" fill={fill} />
+          <ellipse cx="30" cy="22" rx="8" ry="14" fill={mesh === 'pump' ? '#286ead' : '#536681'} />
+          <rect x="28" y="15" width="17" height="14" fill={fill} />
+          <ellipse cx="45" cy="22" rx="3" ry="7" fill="#101826" stroke="#566572" />
         </g>
       ) : mesh === 'manifold' ? (
         <g transform="rotate(-16 26 22)">

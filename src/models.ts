@@ -105,8 +105,8 @@ class Shapes {
 
 function pipe(part: Part) {
   const m = new Shapes()
-  const a = part.ports.in.position[2],
-    b = part.ports.out.position[2]
+  const a = -1.43,
+    b = 1.43
   m.sleeve(black, a, b, 0.335, 0.252, 0.009)
   for (let i = 0; i < 4; i++) {
     const stripe = new T.CylinderGeometry(
@@ -119,7 +119,7 @@ function pipe(part: Part) {
       i * quarter - 0.54,
       0.105,
     )
-    m.put(blue, stripe, zero, [quarter, 0, 0])
+    m.put(part.mesh === 'ldpe' ? 0x19b68a : blue, stripe, zero, [quarter, 0, 0])
   }
   return m.build()
 }
@@ -249,11 +249,114 @@ export const pieceNames = [
   'Outlet seat',
   'Outlet union',
 ]
+function fitting(part: Part) {
+  const body = new Shapes()
+  const group = new T.Group()
+  const m = part.mesh
+  if (m === 'wall') {
+    body.box(0x4086b0, [3.25, 3.1, 0.28], zero, 0.09)
+    body.sleeve(black, -0.18, 0.15, 0.625, 0.32)
+  } else if (m === 'pump' || m === 'filter') {
+    const c = m === 'pump' ? 0x1f71ad : 0x435065
+    body.sleeve(c, -1, 0.21, 1.01, 0, 0.1)
+    body.sleeve(nut, -0.91, -0.79, 1.04)
+    body.sleeve(nut, 0.03, 0.24, 1.035)
+    body.grip(c, -0.72, 0.01, 1.01, 16, 0.11, 0.09)
+    body.sleeve(black, 0.18, 0.44, 0.78)
+    if (part.id === 'normal') {
+      body.box(black, [3.65, 0.84, 0.52], [0, 0, 0.26], 0.15)
+      for (const x of [-1.36, 1.36]) {
+        const thread = new Shapes()
+        thread.thread(0.48, 1, 0.411)
+        const port = thread.build()
+        port.position.x = x
+        group.add(port)
+      }
+    } else {
+      body.sleeve(black, 0.35, 1, part.size.includes('32') ? 0.73 : 0.62, 0.41)
+      body.grip(nut, 0.47, 0.94, part.size.includes('32') ? 0.73 : 0.62, 12)
+    }
+    for (let i = 0; i < 8; i++) {
+      const a = (tau * i) / 8
+      body.put(
+        metal,
+        new T.CylinderGeometry(0.066, 0.066, 0.12, 6),
+        [0.89 * Math.sin(a), 0.89 * Math.cos(a), 0.25],
+        [quarter, 0, 0],
+      )
+    }
+  } else if (m === 'tank' || m === 'bush') {
+    const len = m === 'tank' ? 1 : 0.68
+    body.thread(-len, 0.01, 0.43)
+    body.sleeve(
+      nut,
+      -0.18,
+      0.17,
+      m === 'tank' ? 0.82 : 0.66,
+      0.25,
+      0.03,
+      m === 'tank' ? 0.82 : 0.66,
+      8,
+    )
+    body.sleeve(black, 0.14, len, 0.51, 0.31)
+    body.grip(nut, 0.22, len - 0.07, 0.5, 14)
+    body.ring(rubber, -0.21, 0.58, 0.055)
+  } else if (m === 'offtake' || m === 'valve' || m === 'barb') {
+    if (m === 'valve') {
+      body.sleeve(black, -1, 1, 0.47, 0.27)
+      for (const z of [-0.99, 0.56]) body.grip(nut, z, z + 0.43, 0.48, 12)
+    } else {
+      body.thread(-1, -0.38, 0.33)
+      body.sleeve(nut, -0.49, -0.28, 0.47, 0.21, 0.03, 0.47, 8)
+      body.sleeve(black, -0.35, 0.99, 0.22, 0.14)
+      for (const z of [0.38, 0.58, 0.78]) body.sleeve(black, z, z + 0.18, 0.298, 0.15, 0.012, 0.21)
+    }
+    if (m !== 'barb') {
+      body.sleeve(black, -0.46, 0.4, 0.524, 0.24)
+      body.put(nut, new T.CylinderGeometry(0.36, 0.43, 0.47, 36), [0, 0.42, 0])
+      const grip = handle()
+      grip.userData = { index: 0, at: [0, 0.64, 0], travel: zero, gate: part.ports.out.valve }
+      grip.name = 'Handle ' + part.id
+      group.add(grip)
+    }
+  } else {
+    // Each junction uses the same socket profile on its own local axis.
+    body.put(black, new T.SphereGeometry(0.48, 28, 20))
+    for (const [name, p] of Object.entries(part.ports)) {
+      const end = new Shapes()
+      const threaded = p.type === 'female'
+      const r = m === 'reducer' && name === 'in' ? 0.71 : threaded ? 0.46 : 0.575
+      end.sleeve(black, 0.06, 0.96, 0.42, 0.245)
+      end.sleeve(nut, 0.39, 1, r, threaded ? 0.32 : 0.3, 0.04, r * 0.92)
+      if (!threaded) end.grip(nut, 0.47, 0.91, r, 12, 0.084, 0.13)
+      end.ring(threaded ? rim : blue, 0.386, r - 0.045, 0.035)
+      const socket = end.build()
+      socket.rotation.y =
+        name === 'in' ? Math.PI : name === 'branch' || m === 'elbow' ? -quarter : 0
+      group.add(socket)
+    }
+  }
+  group.add(body.build())
+  return group
+}
+
 export function buildModel(part: Part) {
   const group = new T.Group()
-  if (part.mesh === 'pipe') group.add(pipe(part))
-  else if (part.mesh !== 'manifold') group.add(adapter(part.mesh === 'mta'))
-  else {
+  group.rotation.y = (part.turn ?? 0) * quarter
+  if (part.mesh === 'pipe' || part.mesh === 'ldpe') {
+    const tube = pipe(part)
+    const size = part.dimensions?.find((d) => d.unit === 'mm')?.value ?? 20
+    tube.scale.x = tube.scale.y = Math.max(0.53, Math.min(1.55, size / 20))
+    group.add(tube)
+  } else if (part.mesh === 'mta' || part.mesh === 'fta') {
+    const model = adapter(part.mesh === 'mta')
+    if (part.reverse) model.rotation.y += Math.PI
+    if (part.size.startsWith('½')) model.scale.x = model.scale.y = 0.88
+    group.add(model)
+  } else if (part.mesh !== 'manifold') {
+    const model = fitting(part)
+    group.add(...[...model.children])
+  } else {
     function piece(g: T.Group, index: number, at: Point, travel: Point, gate?: string) {
       g.position.set(...at)
       g.userData = { index, at, travel, gate }

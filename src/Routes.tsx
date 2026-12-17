@@ -2,22 +2,15 @@ import { Line } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import * as T from 'three'
-import {
-  assembled,
-  flowRoutes,
-  pipeline,
-  portsAt,
-  separated,
-  type Link,
-  type Point,
-  type Valves,
-} from './pipelineData'
+import { flowRoutes, type Link, type Point, type Valves } from './pipelineData'
+import { useAssembly } from './AssemblyContext'
 
 const up = new T.Vector3(0, 1, 0)
 const v = (p: Point) => new T.Vector3(...p)
 type Progress = { current: number }
 
 function Joint({ link, progress }: { link: Link; progress: Progress }) {
+  const { portsAt, assembled, separated } = useAssembly()
   const group = useRef<T.Group>(null)
   const span = useRef<T.Group>(null)
   const start = v(portsAt(link.from, assembled))
@@ -53,28 +46,11 @@ function Joint({ link, progress }: { link: Link; progress: Progress }) {
   )
 }
 
-// A route runs from the upstream component's center, through both ports,
-// to the downstream center. The outer pipes extend to their free ends.
-function routePoints(link: Link, exploded: boolean) {
-  const layout = exploded ? separated : assembled
-  const [a] = link.from,
-    [b] = link.to
-  const p = v(portsAt(link.from, layout))
-  const q = v(portsAt(link.to, layout))
-  const start = a === pipeline.source ? v(portsAt([a, 'in'], layout)) : v(layout[a])
-  const end =
-    pipeline.parts.find((part) => part.id === b)!.ports.out?.type === 'boundary'
-      ? v(portsAt([b, 'out'], layout))
-      : v(layout[b])
-  const turn = start.clone()
-  if (a === pipeline.anchor) turn.x = p.x
-  return [start, turn, p, q, end]
-}
-
 function Stream({ link, progress }: { link: Link; progress: Progress }) {
+  const { path, assembled, separated } = useAssembly()
   const { base, spread, segments, points } = useMemo(() => {
-    const base = routePoints(link, false),
-      spread = routePoints(link, true)
+    const base = path(link, assembled).map(v),
+      spread = path(link, separated).map(v)
     const segments = spread
       .slice(1)
       .map((p, i) => ({ length: p.distanceTo(spread[i]), index: i }))
@@ -155,6 +131,7 @@ export function Routes({
   flow: boolean
   valves: Valves
 }) {
+  const { pipeline } = useAssembly()
   const active = useMemo(() => flowRoutes(pipeline, valves), [valves])
   return (
     <>

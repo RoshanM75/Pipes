@@ -1,6 +1,16 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { catalog, modules, auxiliary, type Plan } from './catalog'
+import { confirmedAssembly, loadSaved, storageKey, documentFor, download } from './importSchema'
+import { AssemblyContext, useAssembly, prepare } from './AssemblyContext'
+import DiagramImporter from './DiagramImporter'
+import { useMemo, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
+  Database,
+  Gauge,
+  ListFilter,
+  CornerDownRight,
+  Pencil,
+  Download,
   ArrowLeft,
   ArrowRight,
   Box,
@@ -30,7 +40,7 @@ import {
   Waypoints,
   X,
 } from 'lucide-react'
-import { pipeline, partsById, outlets, type Valves } from './pipelineData'
+import { outlets, type Valves } from './pipelineData'
 import Viewer from './Viewer'
 import Diagram from './Diagram'
 import { presets, type View } from './Camera'
@@ -51,16 +61,203 @@ function hasWebGL2() {
 const is3D = hasWebGL2()
 const Display = is3D ? Viewer : Diagram
 
-const initialValves = Object.fromEntries(outlets.map((o) => [o.id, true]))
-const componentRows = [
-  ['inlet'],
-  ['mta'],
-  ['manifold'],
-  outlets.map((o) => o.fitting),
-  outlets.map((o) => o.pipe),
-]
+type Selection = { index: number; backup: boolean; normal: boolean }
+type Controls = {
+  current: Selection
+  choose: (i: number, backup?: boolean, normal?: boolean) => void
+  saved: Plan[]
+  upload: (edit?: boolean) => void
+  dark: boolean
+  setDark: (v: boolean) => void
+}
+const count = modules.length
+function Workspace() {
+  const [dark, setDark] = useState(false)
+  const [saved, setSaved] = useState<Plan[]>(loadSaved)
+  const [current, setCurrent] = useState<Selection>(() => {
+    let index = 4
+    try {
+      const n = Number(localStorage.getItem('pipes.active'))
+      if (n >= count && saved[n - count]) index = n
+    } catch {}
+    return { index, backup: false, normal: false }
+  })
+  const [importing, setImporting] = useState<'new' | 'edit' | null>(null)
+  const [revision, setRevision] = useState(0)
+  const { index, backup, normal } = current
+  const custom = saved[index - count]
+  const data = useMemo(
+    () => prepare(custom ? confirmedAssembly(custom) : catalog(index, backup, normal)),
+    [custom, index, backup, normal],
+  )
+  function choose(i: number, b = false, n = false) {
+    setCurrent({ index: i, backup: b, normal: n })
+    try {
+      localStorage.setItem('pipes.active', String(i))
+    } catch {}
+  }
+  function save(plan: Plan) {
+    const next = saved.slice(),
+      slot = importing === 'edit' ? index - count : saved.length
+    next[slot] = plan
+    const docs = next.map((p) => documentFor(p))
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(docs))
+    } catch {
+      throw Error('Could not save locally. Check site storage and available space.')
+    }
+    setSaved(next)
+    setImporting(null)
+    setRevision((n) => n + 1)
+    choose(count + slot)
+  }
+  const upload = (edit = false) => setImporting(edit ? 'edit' : 'new')
+  useEffect(() => {
+    document.title = data.pipeline.title + ' · Pipes'
+  }, [data])
+  return (
+    <AssemblyContext.Provider value={data}>
+      <App
+        key={[index, backup, normal, revision].join('-')}
+        controls={{ current, choose, saved, upload, dark, setDark }}
+      />
+      {importing && (
+        <div className={'app importer-skin ' + (dark ? 'dark' : '')}>
+          <DiagramImporter
+            close={() => setImporting(null)}
+            save={save}
+            existing={importing === 'edit' ? custom : undefined}
+          />
+        </div>
+      )}
+    </AssemblyContext.Provider>
+  )
+}
+
+function ModuleList({ controls, home }: { controls: Controls; home: () => void }) {
+  const {
+    current: { index },
+    choose,
+    saved,
+    upload,
+  } = controls
+  const [drawer, setDrawer] = useState(false)
+  const [open, setOpen] = useState(false)
+  const { pipeline } = useAssembly()
+  const icons = [Droplets, Database, Gauge, ListFilter, ManifoldIcon, Waypoints, CornerDownRight]
+  const Icon = icons[index] ?? Box
+  return (
+    <section className="library">
+      <button className="upload" onClick={() => upload()}>
+        <Plus size={17} />
+        Upload Piping Diagram
+      </button>
+      <div className="module-heading">
+        <h2>Modules</h2>
+        <button className="link-button" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? 'Close' : 'Browse all (' + (count + saved.length) + ')'}
+        </button>
+      </div>
+      <button
+        className="module flex items-center"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        aria-current="page"
+      >
+        <Icon size={18} />
+        <strong>{pipeline.title}</strong>
+        <span className="count ml-auto">×{pipeline.runs}</span>
+        <ChevronDown size={14} />
+      </button>
+      {open && (
+        <div className="module-list">
+          {[...modules, ...saved.map((p) => [p.title, p.runs] as const)].map(([title, runs], i) => (
+            <button
+              key={i}
+              aria-current={i === index ? 'page' : undefined}
+              onClick={() => {
+                setOpen(false)
+                if (i === index) home()
+                else choose(i)
+              }}
+            >
+              <span>{i < count ? String(i + 1).padStart(2, '0') : '+'}</span>
+              <strong>{title}</strong>
+              <b>×{runs}</b>
+            </button>
+          ))}
+        </div>
+      )}
+      {index >= count && (
+        <div className="custom-actions">
+          <button onClick={() => upload(true)}>
+            <Pencil size={14} />
+            Edit
+          </button>
+          <button onClick={() => download(saved[index - count])}>
+            <Download size={14} />
+            Export JSON
+          </button>
+        </div>
+      )}
+      <button className="aux-toggle" onClick={() => setDrawer(!drawer)} aria-expanded={drawer}>
+        <Boxes size={16} />
+        Auxiliary fittings
+        <ChevronDown size={14} className="ml-auto" />
+      </button>
+      {drawer && (
+        <div className="aux-list">
+          {auxiliary.map(([name, n]) => (
+            <div key={name}>
+              {name}
+              <b>×{n}</b>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+function Variants({ controls }: { controls: Controls }) {
+  const {
+    current: { index, backup, normal },
+    choose,
+  } = controls
+  const { pipeline } = useAssembly()
+  return (
+    <div className="variants">
+      {index === 3 && (
+        <select
+          aria-label="Filter port"
+          value={normal ? 'normal' : 'wash'}
+          onChange={(e) => choose(index, backup, e.target.value === 'normal')}
+        >
+          <option value="wash">Backwash</option>
+          <option value="normal">Normal flow</option>
+        </select>
+      )}
+      {[2, 3, 5].includes(index) && (
+        <select
+          aria-label={index === 5 ? 'Branch' : 'Plan'}
+          value={backup ? 'b' : 'a'}
+          onChange={(e) => choose(index, e.target.value === 'b', normal)}
+        >
+          <option value="a">{index === 5 ? 'Option A · Valve' : 'Preferred'}</option>
+          <option value="b">{index === 5 ? 'Option B · Adapter' : 'Backup'}</option>
+        </select>
+      )}
+      {pipeline.note && (
+        <span className="verify">
+          <Info size={13} />
+          {pipeline.note}
+        </span>
+      )}
+    </div>
+  )
+}
 
 function Sidebar({
+  controls,
   valves,
   toggle,
   inspect,
@@ -68,6 +265,7 @@ function Sidebar({
   home,
   help,
 }: {
+  controls: Controls
   valves: Valves
   toggle: (id: string) => void
   inspect: (id: string) => void
@@ -75,18 +273,15 @@ function Sidebar({
   home: () => void
   help: () => void
 }) {
+  const { pipeline, gates, partsById, manifold } = useAssembly()
+  const componentRows = manifold
+    ? [['inlet'], ['mta'], ['manifold'], outlets.map((o) => o.fitting), outlets.map((o) => o.pipe)]
+    : pipeline.parts.map((p) => [p.id])
   const [expanded, setExpanded] = useState<string | null>(null)
   const total = Object.values(valves).filter(Boolean).length
   return (
     <aside>
-      <section>
-        <h2>Modules</h2>
-        <button className="module flex items-center" onClick={home} aria-current="page">
-          <ManifoldIcon />
-          {pipeline.title}
-          <span className="count ml-auto">×{pipeline.runs}</span>
-        </button>
-      </section>
+      <ModuleList controls={controls} home={home} />
       <section>
         <h2>Components</h2>
         {componentRows.map((ids) => {
@@ -128,29 +323,31 @@ function Sidebar({
           )
         })}
       </section>
-      <section className="valves">
-        <div className="flex items-center justify-between">
-          <h2>Valve controls</h2>
-          <span className="open-count">{total} open</span>
-        </div>
-        {outlets.map((o) => (
-          <button
-            key={o.id}
-            className="valve flex items-center"
-            role="switch"
-            aria-checked={valves[o.id]}
-            aria-label={'Outlet ' + o.number}
-            onClick={() => toggle(o.id)}
-          >
-            <span className="knob">
-              <i />
-            </span>
-            Outlet {o.number}
-            <small className="ml-auto">{valves[o.id] ? 'Open' : 'Closed'}</small>
-            <span className="switch" />
-          </button>
-        ))}
-      </section>
+      {gates.length > 0 && (
+        <section className="valves">
+          <div className="flex items-center justify-between">
+            <h2>Valve controls</h2>
+            <span className="open-count">{total} open</span>
+          </div>
+          {gates.map((o) => (
+            <button
+              key={o.id}
+              className="valve flex items-center"
+              role="switch"
+              aria-checked={valves[o.id]}
+              aria-label={o.name}
+              onClick={() => toggle(o.id)}
+            >
+              <span className="knob">
+                <i />
+              </span>
+              {o.name}
+              <small className="ml-auto">{valves[o.id] ? 'Open' : 'Closed'}</small>
+              <span className="switch" />
+            </button>
+          ))}
+        </section>
+      )}
       <button className="info flex items-center gap-2" onClick={help}>
         <Info size={15} />
         Illustrative model
@@ -177,8 +374,11 @@ function Tool({
     </button>
   )
 }
-function App() {
-  const [dark, setDark] = useState(false)
+function App({ controls }: { controls: Controls }) {
+  const { pipeline, partsById, gates, manifold } = useAssembly()
+  const { dark, setDark } = controls
+  const initialValves = Object.fromEntries(gates.map((o) => [o.id, true]))
+  const last = pipeline.steps.length - 1
   const [mobile, setMobile] = useState(innerWidth <= 920)
   const [side, setSide] = useState(!mobile)
   const [full, setFull] = useState(false)
@@ -198,7 +398,7 @@ function App() {
   const help = useRef<HTMLDialogElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   const part = selected ? partsById[selected] : null
-  const branch = outlets.find((o) => o.fitting === selected || o.pipe === selected)
+  const branch = manifold && outlets.find((o) => o.fitting === selected || o.pipe === selected)
   const panel = step !== null || !!part
 
   function frame(name = presets[0]) {
@@ -266,7 +466,12 @@ function App() {
   }, [])
   useEffect(() => {
     function esc(e: KeyboardEvent) {
-      if (e.key !== 'Escape' || help.current?.open) return
+      if (
+        e.key !== 'Escape' ||
+        help.current?.open ||
+        document.querySelector('dialog.importer[open]')
+      )
+        return
       if (views) setViews(false)
       else if (mobile && side) setSide(false)
       else if (breakdown) {
@@ -299,7 +504,10 @@ function App() {
         </div>
         <div className="heading flex items-center">
           <h1>{pipeline.title}</h1>
-          <span className="tag">20 mm HDPE</span>
+          <span className="tag">
+            {pipeline.spec ?? (manifold ? '20 mm HDPE' : 'Custom · ×' + pipeline.runs)}
+          </span>
+          <Variants controls={controls} />
         </div>
         <div className="actions ml-auto flex items-center">
           <div className="theme flex">
@@ -350,6 +558,13 @@ function App() {
         )}
         {side && (
           <Sidebar
+            controls={{
+              ...controls,
+              upload: (edit) => {
+                setPlaying(false)
+                controls.upload(edit)
+              },
+            }}
             {...{ valves, toggle, selected, inspect }}
             help={showHelp}
             home={() => {
@@ -358,7 +573,7 @@ function App() {
             }}
           />
         )}
-        <main className="relative flex-1" aria-label="Interactive manifold viewer">
+        <main className="relative flex-1" aria-label="Interactive piping viewer">
           <Display
             {...{
               amount,
@@ -449,7 +664,7 @@ function App() {
               onClick={() => setSide(true)}
             >
               <SlidersHorizontal size={16} />
-              Valves
+              {gates.length ? 'Valves' : 'Modules'}
             </button>
           )}
           {panel && (
@@ -549,7 +764,7 @@ function App() {
                     <button
                       className="secondary flex gap-1 items-center justify-center"
                       onClick={() =>
-                        step === 2 && !playing ? openStep(0, true) : setPlaying(!playing)
+                        step === last && !playing ? openStep(0, true) : setPlaying(!playing)
                       }
                     >
                       {playing ? (
@@ -560,15 +775,15 @@ function App() {
                       ) : (
                         <>
                           <Play size={14} />
-                          {step === 2 ? 'Replay' : 'Play'}
+                          {step === last ? 'Replay' : 'Play'}
                         </>
                       )}
                     </button>
                     <button
                       className="primary flex-1 flex gap-1 items-center justify-center"
-                      onClick={() => (step === 2 ? close() : openStep(step + 1))}
+                      onClick={() => (step === last ? close() : openStep(step + 1))}
                     >
-                      {step === 2 ? 'Finish' : 'Next step'}
+                      {step === last ? 'Finish' : 'Next step'}
                       <ArrowRight size={15} />
                     </button>
                   </div>
@@ -663,7 +878,7 @@ function App() {
           <X />
         </button>
         <h2>Viewer help</h2>
-        <h3>Explore the manifold</h3>
+        <h3>Explore the assembly</h3>
         <p>
           {is3D
             ? 'Drag to orbit. Scroll or pinch to zoom.'
@@ -672,8 +887,8 @@ function App() {
           steps.
         </p>
         <p>
-          Choose Water flow to see direction. Turn an orange handle or use the outlet switches. With
-          all outlets closed, the inlet stops too.
+          Choose Water flow to see direction. Use the switches on assemblies with valves. Choose
+          Browse all to change modules.
         </p>
         <p>
           Explode separates joints. For the valve internals, select the manifold body and choose
@@ -688,4 +903,4 @@ function App() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(<App />)
+createRoot(document.getElementById('root')!).render(<Workspace />)
