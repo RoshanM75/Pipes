@@ -1,0 +1,667 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  ArrowLeft,
+  ArrowRight,
+  Box,
+  Boxes,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  CircleHelp,
+  Droplets,
+  Info,
+  Layers,
+  Maximize,
+  Minimize,
+  Minus,
+  Moon,
+  Mouse,
+  MousePointer2,
+  Move3d,
+  PanelLeft,
+  Pause,
+  Play,
+  Plus,
+  RotateCcw,
+  Scan,
+  SlidersHorizontal,
+  Sun,
+  Waypoints,
+  X,
+} from 'lucide-react'
+import { pipeline, partsById, outlets, type Valves } from './pipelineData'
+import Viewer from './Viewer'
+import { presets, type View } from './Camera'
+import { pieceNames } from './models'
+import { Brand, ManifoldIcon, Thumbnail } from './Artwork'
+import './style.css'
+
+const initialValves = Object.fromEntries(outlets.map((o) => [o.id, true]))
+const componentRows = [
+  ['inlet'],
+  ['mta'],
+  ['manifold'],
+  outlets.map((o) => o.fitting),
+  outlets.map((o) => o.pipe),
+]
+
+function Sidebar({
+  valves,
+  toggle,
+  inspect,
+  selected,
+  home,
+  help,
+}: {
+  valves: Valves
+  toggle: (id: string) => void
+  inspect: (id: string) => void
+  selected: string | null
+  home: () => void
+  help: () => void
+}) {
+  const [expanded, setExpanded] = useState<string | null>(null)
+  const total = Object.values(valves).filter(Boolean).length
+  return (
+    <aside>
+      <section>
+        <h2>Modules</h2>
+        <button className="module flex items-center" onClick={home} aria-current="page">
+          <ManifoldIcon />
+          {pipeline.title}
+          <span className="count ml-auto">×{pipeline.runs}</span>
+        </button>
+      </section>
+      <section>
+        <h2>Components</h2>
+        {componentRows.map((ids) => {
+          const p = partsById[ids[0]],
+            group = ids.length > 1,
+            open = expanded === p.id
+          return (
+            <div key={p.id}>
+              <button
+                className={
+                  'part flex items-center ' + (selected && ids.includes(selected) ? 'selected' : '')
+                }
+                aria-expanded={group ? open : undefined}
+                onClick={() => (group ? setExpanded(open ? null : p.id) : inspect(p.id))}
+              >
+                <Thumbnail mesh={p.mesh} />
+                <span className="part-label">
+                  {p.name}
+                  {group && p.mesh === 'pipe' ? 's' : ''}
+                  <small>{p.size}</small>
+                </span>
+                <span className="ml-auto qty">×{ids.length}</span>
+                {group && (open ? <ChevronDown size={14} /> : <ChevronRight size={14} />)}
+              </button>
+              {open && (
+                <div className="choices">
+                  {ids.map((id, i) => (
+                    <button
+                      className={selected === id ? 'selected' : ''}
+                      key={id}
+                      onClick={() => inspect(id)}
+                    >
+                      {p.name} · {i + 1}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )
+        })}
+      </section>
+      <section className="valves">
+        <div className="flex items-center justify-between">
+          <h2>Valve controls</h2>
+          <span className="open-count">{total} open</span>
+        </div>
+        {outlets.map((o) => (
+          <button
+            key={o.id}
+            className="valve flex items-center"
+            role="switch"
+            aria-checked={valves[o.id]}
+            aria-label={'Outlet ' + o.number}
+            onClick={() => toggle(o.id)}
+          >
+            <span className="knob">
+              <i />
+            </span>
+            Outlet {o.number}
+            <small className="ml-auto">{valves[o.id] ? 'Open' : 'Closed'}</small>
+            <span className="switch" />
+          </button>
+        ))}
+      </section>
+      <button className="info flex items-center gap-2" onClick={help}>
+        <Info size={15} />
+        Illustrative model
+      </button>
+    </aside>
+  )
+}
+
+function Tool({
+  label,
+  children,
+  active,
+  onClick,
+}: {
+  label: string
+  children: ReactNode
+  active?: boolean
+  onClick: () => void
+}) {
+  return (
+    <button className="tool" aria-pressed={active} onClick={onClick}>
+      {children}
+      {label}
+    </button>
+  )
+}
+function App() {
+  const [dark, setDark] = useState(false)
+  const [mobile, setMobile] = useState(innerWidth <= 920)
+  const [side, setSide] = useState(!mobile)
+  const [full, setFull] = useState(false)
+  const [amount, setAmount] = useState(0)
+  const [slider, setSlider] = useState(false)
+  const [connections, setConnections] = useState(false)
+  const [flow, setFlow] = useState(false)
+  const [valves, setValves] = useState<Valves>(initialValves)
+  const [selected, setSelected] = useState<string | null>(null)
+  const [breakdown, setBreakdown] = useState(false)
+  const [piece, setPiece] = useState<number | null>(null)
+  const [step, setStep] = useState<number | null>(null)
+  const [playing, setPlaying] = useState(false)
+  const [view, setView] = useState<View>({ name: presets[0], serial: 0 })
+  const [free, setFree] = useState(false)
+  const [views, setViews] = useState(false)
+  const help = useRef<HTMLDialogElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
+  const part = selected ? partsById[selected] : null
+  const branch = outlets.find((o) => o.fitting === selected || o.pipe === selected)
+  const panel = step !== null || !!part
+
+  function frame(name = presets[0]) {
+    setView((v) => ({ name, serial: v.serial + 1 }))
+    setFree(false)
+    setViews(false)
+  }
+  function zoom(factor: number) {
+    setView((v) => ({ ...v, zoom: factor, serial: v.serial + 1 }))
+  }
+  function close() {
+    setPlaying(false)
+    setStep(null)
+    setSelected(null)
+    setBreakdown(false)
+    setPiece(null)
+    frame()
+  }
+  function inspect(id: string) {
+    close()
+    setSelected(id)
+    if (mobile) setSide(false)
+  }
+  function openStep(index: number, auto = false) {
+    close()
+    setStep(index)
+    setPlaying(auto)
+  }
+  function toggle(id: string) {
+    setValves((old) => ({ ...old, [id]: !old[id] }))
+  }
+  function showHelp() {
+    setPlaying(false)
+    help.current?.showModal()
+  }
+
+  useEffect(() => {
+    if (!playing || step === null) return
+    const timer = setTimeout(
+      () => (step === pipeline.steps.length - 1 ? setPlaying(false) : openStep(step + 1, true)),
+      6500,
+    )
+    return () => clearTimeout(timer)
+  }, [playing, step])
+  useEffect(() => {
+    const media = matchMedia('(max-width:920px)')
+    function resize() {
+      setMobile(media.matches)
+      setSide(!media.matches)
+    }
+    function fullscreen() {
+      setFull(!!document.fullscreenElement)
+    }
+    function outside(e: PointerEvent) {
+      if (!menu.current?.contains(e.target as Node)) setViews(false)
+    }
+    media.addEventListener('change', resize)
+    document.addEventListener('fullscreenchange', fullscreen)
+    document.addEventListener('pointerdown', outside)
+    return () => {
+      media.removeEventListener('change', resize)
+      document.removeEventListener('fullscreenchange', fullscreen)
+      document.removeEventListener('pointerdown', outside)
+    }
+  }, [])
+  useEffect(() => {
+    function esc(e: KeyboardEvent) {
+      if (e.key !== 'Escape' || help.current?.open) return
+      if (views) setViews(false)
+      else if (mobile && side) setSide(false)
+      else if (breakdown) {
+        setPiece(null)
+        setBreakdown(false)
+      } else if (panel) close()
+      else if (slider) setSlider(false)
+    }
+    document.addEventListener('keydown', esc)
+    return () => document.removeEventListener('keydown', esc)
+  })
+  return (
+    <div
+      className={
+        'app ' + (dark ? 'dark ' : '') + (side ? 'side ' : '') + (panel ? 'inspecting' : '')
+      }
+    >
+      <header className="flex items-center">
+        <div className="identity flex items-center justify-between">
+          <Brand />
+          <button
+            className="icon"
+            aria-label="Toggle sidebar"
+            title="Toggle sidebar"
+            aria-expanded={side}
+            onClick={() => setSide(!side)}
+          >
+            <PanelLeft />
+          </button>
+        </div>
+        <div className="heading flex items-center">
+          <h1>{pipeline.title}</h1>
+          <span className="tag">20 mm HDPE</span>
+        </div>
+        <div className="actions ml-auto flex items-center">
+          <div className="theme flex">
+            <button
+              className="icon"
+              title="Bright studio"
+              aria-label="Bright studio"
+              aria-pressed={!dark}
+              onClick={() => setDark(false)}
+            >
+              <Sun />
+            </button>
+            <button
+              className="icon"
+              title="Dark slate"
+              aria-label="Dark slate"
+              aria-pressed={dark}
+              onClick={() => setDark(true)}
+            >
+              <Moon />
+            </button>
+          </div>
+          <button
+            className="icon help"
+            title="Viewer help"
+            aria-label="Viewer help"
+            onClick={showHelp}
+          >
+            <CircleHelp />
+          </button>
+          {document.fullscreenEnabled && (
+            <button
+              className="icon full"
+              aria-label={full ? 'Exit fullscreen' : 'Fullscreen'}
+              title="Fullscreen"
+              onClick={() =>
+                full ? document.exitFullscreen() : document.documentElement.requestFullscreen()
+              }
+            >
+              {full ? <Minimize /> : <Maximize />}
+            </button>
+          )}
+        </div>
+      </header>
+      <div className="work flex">
+        {side && mobile && (
+          <button className="scrim" aria-label="Close sidebar" onClick={() => setSide(false)} />
+        )}
+        {side && (
+          <Sidebar
+            {...{ valves, toggle, selected, inspect }}
+            help={showHelp}
+            home={() => {
+              close()
+              if (mobile) setSide(false)
+            }}
+          />
+        )}
+        <main className="relative flex-1" aria-label="Interactive manifold viewer">
+          <Viewer
+            {...{
+              amount,
+              flow,
+              connections: connections && !panel,
+              valves,
+              dark,
+              selected,
+              step,
+              breakdown,
+              piece,
+              view,
+              inspect,
+              toggle,
+              openStep,
+            }}
+            onOrbit={() => setFree(true)}
+            onPiece={(i) => setPiece(i === piece ? null : i)}
+          />
+          <div ref={menu} className="view-picker">
+            <button
+              className="glass flex items-center gap-2"
+              aria-expanded={views}
+              onClick={() => setViews(!views)}
+            >
+              <Box size={17} />
+              {free ? 'Custom view' : view.name}
+              <ChevronDown size={14} />
+            </button>
+            {views && (
+              <div className="glass menu">
+                {presets.map((name) => (
+                  <button
+                    key={name}
+                    onClick={() => {
+                      if (breakdown) {
+                        setBreakdown(false)
+                        setPiece(null)
+                      }
+                      frame(name)
+                    }}
+                  >
+                    {name}
+                    {!free && name === view.name && <Check size={15} />}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          {!panel && (
+            <div className="zoom glass">
+              <button
+                className="icon"
+                title="Zoom in"
+                aria-label="Zoom in"
+                onClick={() => zoom(1.25)}
+              >
+                <Plus />
+              </button>
+              <button
+                className="icon"
+                title="Zoom out"
+                aria-label="Zoom out"
+                onClick={() => zoom(0.8)}
+              >
+                <Minus />
+              </button>
+              <button
+                className="icon"
+                title="Fit to view"
+                aria-label="Fit to view"
+                onClick={() => frame(view.name)}
+              >
+                <Scan />
+              </button>
+            </div>
+          )}
+          {mobile && (
+            <button
+              className="glass mobile-valves flex gap-2 items-center"
+              onClick={() => setSide(true)}
+            >
+              <SlidersHorizontal size={16} />
+              Valves
+            </button>
+          )}
+          {panel && (
+            <section className={'card glass ' + (breakdown ? 'apart' : '')} aria-live="polite">
+              <button className="icon close" title="Close" aria-label="Close card" onClick={close}>
+                <X />
+              </button>
+              {part && (
+                <>
+                  <h2>
+                    {breakdown
+                      ? 'Valve breakdown'
+                      : branch
+                        ? 'Outlet ' + branch.number
+                        : 'Part inspection'}
+                  </h2>
+                  <h3>{part.name}</h3>
+                  {breakdown ? (
+                    <>
+                      <p>
+                        Illustrative internals · Select a piece to highlight it across all four
+                        outlets.
+                      </p>
+                      <div className="pieces">
+                        {pieceNames.map((name, i) => (
+                          <button
+                            key={name}
+                            aria-pressed={piece === i}
+                            onClick={() => setPiece(piece === i ? null : i)}
+                          >
+                            <b>{i + 1}</b>
+                            {name}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <dl>
+                        <div>
+                          <dt>Size</dt>
+                          <dd>{part.size}</dd>
+                        </div>
+                        <div>
+                          <dt>Assembly runs</dt>
+                          <dd>×{pipeline.runs}</dd>
+                        </div>
+                      </dl>
+                      <h4>Connection</h4>
+                      <p>{part.method}</p>
+                      {part.fitmentUnconfirmed && <p>Fitment to verify</p>}
+                      {part.verifiedTip && <p>{part.verifiedTip}</p>}
+                    </>
+                  )}
+                  {part.mesh === 'manifold' && (
+                    <button
+                      className="primary flex items-center justify-center gap-2 w-full"
+                      onClick={() => {
+                        setBreakdown(!breakdown)
+                        setPiece(null)
+                        frame()
+                      }}
+                    >
+                      {breakdown ? (
+                        <>
+                          <ArrowLeft size={16} />
+                          Reassemble valve
+                        </>
+                      ) : (
+                        <>
+                          <Layers size={16} />
+                          Breakdown
+                        </>
+                      )}
+                    </button>
+                  )}
+                </>
+              )}
+              {step !== null && (
+                <>
+                  <h2>
+                    Guide · Step {step + 1} of {pipeline.steps.length}
+                  </h2>
+                  <h3>{pipeline.steps[step].title}</h3>
+                  <p>{pipeline.steps[step].text}</p>
+                  <div className="progress flex gap-1">
+                    {pipeline.steps.map((s, i) => (
+                      <button
+                        key={i}
+                        aria-label={'Go to ' + s.title}
+                        className={step >= i ? 'done' : ''}
+                        onClick={() => openStep(i)}
+                      />
+                    ))}
+                  </div>
+                  <div className="tour flex gap-2">
+                    <button
+                      className="secondary flex gap-1 items-center justify-center"
+                      onClick={() =>
+                        step === 2 && !playing ? openStep(0, true) : setPlaying(!playing)
+                      }
+                    >
+                      {playing ? (
+                        <>
+                          <Pause size={14} />
+                          Pause
+                        </>
+                      ) : (
+                        <>
+                          <Play size={14} />
+                          {step === 2 ? 'Replay' : 'Play'}
+                        </>
+                      )}
+                    </button>
+                    <button
+                      className="primary flex-1 flex gap-1 items-center justify-center"
+                      onClick={() => (step === 2 ? close() : openStep(step + 1))}
+                    >
+                      {step === 2 ? 'Finish' : 'Next step'}
+                      <ArrowRight size={15} />
+                    </button>
+                  </div>
+                </>
+              )}
+            </section>
+          )}
+          <div className="bottom">
+            {slider && !panel && (
+              <div className="glass slider flex items-center gap-3">
+                <label htmlFor="spread">Explode</label>
+                <input
+                  id="spread"
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={Math.round(amount * 100)}
+                  onChange={(e) => setAmount(Number(e.target.value) / 100)}
+                />
+                <output>{Math.round(amount * 100)}%</output>
+                <button className="icon" aria-label="Hide slider" onClick={() => setSlider(false)}>
+                  <X size={15} />
+                </button>
+              </div>
+            )}
+            <nav aria-label="Viewer tools" className="dock glass flex items-center">
+              <Tool
+                label={amount ? 'Assemble' : 'Explode'}
+                active={amount > 0}
+                onClick={() => {
+                  if (panel) close()
+                  setSlider(!amount)
+                  setAmount(amount ? 0 : 1)
+                  setConnections(!amount)
+                }}
+              >
+                {amount ? <Box /> : <Boxes />}
+              </Tool>
+              <Tool
+                label="Guide"
+                active={step !== null}
+                onClick={() => (step === null ? openStep(0) : close())}
+              >
+                <Play />
+              </Tool>
+              <span />
+              <Tool
+                label="Connections"
+                active={connections && !panel}
+                onClick={() => {
+                  if (panel) close()
+                  setConnections(panel || !connections)
+                }}
+              >
+                <Waypoints />
+              </Tool>
+              <Tool
+                label="Water flow"
+                active={flow && !breakdown}
+                onClick={() => {
+                  if (panel) close()
+                  setSlider(false)
+                  setFlow(breakdown || !flow)
+                }}
+              >
+                <Droplets />
+              </Tool>
+              <span />
+              <Tool label="Reset view" onClick={() => (breakdown ? frame() : close())}>
+                <RotateCcw />
+              </Tool>
+            </nav>
+            <div className="hints flex items-center justify-center">
+              <Move3d />
+              Drag to orbit
+              <i />
+              <Mouse />
+              Scroll to zoom
+              <i />
+              <MousePointer2 />
+              Click to inspect
+            </div>
+          </div>
+        </main>
+      </div>
+      <dialog ref={help} className="card glass help-card">
+        <button
+          className="icon close"
+          aria-label="Close help"
+          onClick={() => help.current?.close()}
+        >
+          <X />
+        </button>
+        <h2>Viewer help</h2>
+        <h3>Explore the manifold</h3>
+        <p>
+          Drag to orbit. Scroll or pinch to zoom. Select a part in the viewer or sidebar to inspect
+          it. The numbered markers open guide steps.
+        </p>
+        <p>
+          Choose Water flow to see direction. Turn an orange handle or use the outlet switches. With
+          all outlets closed, the inlet stops too.
+        </p>
+        <p>
+          Explode separates joints. For the valve internals, select the manifold body and choose
+          Breakdown. Press Escape to go back.
+        </p>
+        <p>
+          <strong>Illustrative model.</strong> Dimensions, internal pieces and flow are schematic.
+          The model shows connections, not installation or pressure specifications.
+        </p>
+      </dialog>
+    </div>
+  )
+}
+
+createRoot(document.getElementById('root')!).render(<App />)
