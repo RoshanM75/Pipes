@@ -18,6 +18,12 @@ try {
   const viewer = page.locator('.part-dialog')
   const button = (base, name) => base.getByRole('button', { name, exact: true }).last()
   const click = (name, base = page) => button(base, name).click()
+  // A canvas can be visible before Three has drawn a frame. Callout endpoints
+  // are projected by the part scene on each render, including in field view.
+  const waitForPart = async () => {
+    await viewer.locator('canvas').waitFor()
+    await viewer.locator('.piece-leads line[x2][y2]').first().waitFor({ state: 'attached' })
+  }
   const shot = async (name) => {
     if (process.env.SHOTS)
       await page.screenshot({ path: '.local/' + name + '.png', timeout: 50000 })
@@ -34,7 +40,7 @@ try {
   await job.getByLabel('Length override (m)').fill('45')
   await click('Accept length')
   await click('Part Breakdown', job)
-  await viewer.locator('canvas').waitFor()
+  await waitForPart()
   assert.equal(await button(viewer, 'Explode').count(), 0)
   await click('Cutaway', viewer)
   await click('Close breakdown', viewer)
@@ -44,7 +50,7 @@ try {
     await job.locator('.site-map').click({ position: { x: 87, y: 115 } })
     const selected = await list.inputValue()
     await click('Part Breakdown', job)
-    await viewer.locator('canvas').waitFor()
+    await waitForPart()
     await viewer.getByRole('slider').press('End')
     await viewer.getByRole('button', { name: /^Callout .*Female thread/ }).click()
     assert.equal(await button(viewer, 'Cutaway').getAttribute('aria-pressed'), 'true')
@@ -90,7 +96,10 @@ try {
   await shot('mobile-map')
   assert.ok(await job.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
   await click('Part Breakdown', job)
-  await viewer.locator('canvas').waitFor()
+  await waitForPart()
+  await viewer.getByRole('button', { name: /Callout .*Water passage/ }).press('Enter')
+  assert.equal(await button(viewer, 'Cutaway').getAttribute('aria-pressed'), 'true')
+  assert.match(await viewer.locator('.part-options [aria-pressed=true]').innerText(), /Water passage/)
   await shot('mobile-part')
   assert.ok(await viewer.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
   await page.keyboard.press('Escape')
