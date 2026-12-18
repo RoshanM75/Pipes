@@ -18,6 +18,11 @@ export const shapes = {
   barb: 'Barbed adapter',
   valve: 'Ball valve',
   offtake: 'Offtake valve',
+  manifold: 'Four-way manifold',
+  wall: 'Tank wall',
+  tank: 'Tank connector',
+  pump: 'Pump outlet',
+  filter: 'Filter outlet',
 } as const
 export type Shape = keyof typeof shapes
 export type Dimension = { value: number; unit: 'mm' | 'in' }
@@ -25,9 +30,10 @@ export type Part = {
   turn?: number
   reverse?: boolean
   dimensions?: Dimension[]
+  rawSize?: string
 
   id: string
-  mesh: Shape | 'manifold' | 'wall' | 'tank' | 'pump' | 'filter'
+  mesh: Shape
   glb?: `${string}.glb`
   name: string
   size: string

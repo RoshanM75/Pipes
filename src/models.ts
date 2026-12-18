@@ -263,7 +263,7 @@ function fitting(part: Part) {
     body.sleeve(nut, 0.03, 0.24, 1.035)
     body.grip(c, -0.72, 0.01, 1.01, 16, 0.11, 0.09)
     body.sleeve(black, 0.18, 0.44, 0.78)
-    if (part.id === 'normal') {
+    if (part.ports.left) {
       body.box(black, [3.65, 0.84, 0.52], [0, 0, 0.26], 0.15)
       for (const x of [-1.36, 1.36]) {
         const thread = new Shapes()
@@ -365,12 +365,13 @@ export function buildModel(part: Part) {
     }
     piece(header(), 2, zero, zero)
     for (const o of outlets) {
-      const x = part.ports[o.port].position[0]
+      const x = (o.number - 2.5) * 1.98,
+        gate = part.ports[o.port].valve
       piece(housing(), 2, [x, 0, 0], zero)
-      piece(handle(), 0, [x, 0.66, 0.39], [0, 2.65, 0], o.id)
+      piece(handle(), 0, [x, 0.66, 0.39], [0, 2.65, 0], gate)
       piece(stem(), 1, [x, 0.51, 0.39], [0, 1.5, 0])
       piece(seat(), 3, [x, 0, 0.019], [0, 0, 1.91])
-      piece(ball(), 4, [x, 0, 0.39], [0, 0, 2.79], o.id)
+      piece(ball(), 4, [x, 0, 0.39], [0, 0, 2.79], gate)
       piece(seat(), 5, [x, 0, 0.76], [0, 0, 3.7])
       piece(union(), 6, [x, 0, 0], [0, 0, 4.34])
     }

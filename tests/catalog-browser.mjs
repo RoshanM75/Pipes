@@ -66,6 +66,53 @@ try {
   console.log(
     'All seven modules, spec cards, guides, variants, auxiliary counts and tee flow passed',
   )
+  await choose(2)
+  await page.locator('.part').last().click()
+  await page.getByLabel('Plan', { exact: true }).selectOption('b')
+  assert.match(await page.locator('main .card h3').innerText(), /HDPE/)
+  await click('Close card')
+  await page.locator('.part').filter({ hasText: 'Reducing bush' }).click()
+  await page.getByLabel('Plan', { exact: true }).selectOption('a')
+  assert.equal(await page.locator('main .card').count(), 0)
+  await click('Add to system')
+  await click('Purchase estimate')
+  assert.equal(await page.locator('.project-row').count(), 2)
+  const fill = async (label, v) => page.getByLabel(label, { exact: true }).first().fill(v)
+  await fill('Unit price', '4')
+  await fill('Length (m)', '20')
+  await fill('Price / m', '3')
+  assert.match(await page.locator('.system-summary').innerText(), /64.00/)
+  await click('Hydraulics')
+  for (const [label, value] of [
+    ['Flow (L/min)', '12'],
+    ['Head (m)', '15'],
+    ['Rise (m)', '2'],
+    ['Loss K', '0.4'],
+    ['Darcy f', '0.02'],
+  ])
+    await fill(label, value)
+  for (const field of await page.getByLabel('Inside Ø (mm)').all()) await field.fill('16')
+  await page.locator('.scenario-result').waitFor()
+  await click('Close system')
+  await page.getByLabel('Plan', { exact: true }).selectOption('b')
+  await click('System View')
+  assert.equal(await page.getByLabel('Installed variant').inputValue(), 'a')
+  await page.getByLabel('Installed variant').selectOption('b')
+  await click('Apply variant')
+  await click('Purchase estimate')
+  assert.equal(await page.locator('.project-row').count(), 3)
+  assert.match(await page.locator('.system-summary').innerText(), /60.00/)
+  await click('Hydraulics')
+  assert.equal(await page.locator('.scenario-result').count(), 0)
+  await page.reload()
+  await click('System View')
+  assert.equal(await page.getByLabel('Installed variant').inputValue(), 'b')
+  await click('Purchase estimate')
+  assert.equal(await page.getByLabel('Length (m)').inputValue(), '20')
+  await click('Close system')
+  console.log(
+    'Preview isolation, variant replacement, purchase, head loss and project persistence passed',
+  )
   const image = await page.screenshot()
   const sheet = await page.context().newPage()
   await sheet.setContent('<p style="break-after:page">First page</p><p>Second page</p>')
@@ -129,7 +176,9 @@ try {
   })
   await check.waitFor()
   assert.ok(
-    await page.locator('.import-body').evaluate((node) => node.scrollWidth <= node.clientWidth),
+    await page
+      .locator('dialog[open] .import-body')
+      .evaluate((node) => node.scrollWidth <= node.clientWidth),
   )
   await page.getByLabel('Assembly title').fill('Copy')
   await check.check()
@@ -138,6 +187,14 @@ try {
   await click('Valves')
   await page.locator('.module').click()
   assert.equal(await page.locator('.module-list button').count(), 9)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await click('Upload Piping Diagram')
+  await input.setInputFiles({ name: 'example.png', mimeType: 'image/png', buffer: image })
+  await page.locator('.upload-box img').waitFor()
+  await click('Review demo sample')
+  await check.check()
+  await click('Generate assembly')
+  await page.getByRole('heading', { name: 'Sample · Water source to tank', exact: true }).waitFor()
   assert.deepEqual(errors, [])
   console.log(
     'Required sizes, branch review, editing, persistence, mobile JSON validation and re-import passed',

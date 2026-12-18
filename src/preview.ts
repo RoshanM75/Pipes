@@ -1,6 +1,7 @@
 // Only rasterize the selected page. Keep the original file in this tab.
 export async function preview(file: File, page: number) {
   if (file.size > 25 * 1024 ** 2) throw Error('Choose a file smaller than 25 MB.')
+  if (!file.size) throw Error('This file is empty. Choose another file.')
   const canvas = document.createElement('canvas')
   let pages = 1
   if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
@@ -31,7 +32,17 @@ export async function preview(file: File, page: number) {
   } else {
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type))
       throw Error('Supported inputs are JPEG, PNG, WebP and PDF.')
-    const image = await createImageBitmap(file)
+    const header = new Uint8Array(await file.slice(0, 12).arrayBuffer())
+    const signature = String.fromCharCode(...header)
+    if (!(
+      (file.type === 'image/jpeg' && header[0] === 255 && header[1] === 216 && header[2] === 255) ||
+      (file.type === 'image/png' && signature.startsWith('\x89PNG\r\n\x1a\n')) ||
+      (file.type === 'image/webp' && signature.startsWith('RIFF') && signature.slice(8) === 'WEBP')
+    ))
+      throw Error('Image format does not match its type. Choose a valid photo or drawing.')
+    const image = await createImageBitmap(file).catch(() => {
+      throw Error('Unreadable image. Try another JPEG, PNG or WebP.')
+    })
     const scale = Math.min(1, 1800 / Math.max(image.width, image.height))
     canvas.width = Math.max(1, Math.round(image.width * scale))
     canvas.height = Math.max(1, Math.round(image.height * scale))

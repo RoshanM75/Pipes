@@ -1,5 +1,6 @@
 import {
   pipeline,
+  outlets,
   type Assembly,
   type Part,
   type Point,
@@ -11,8 +12,17 @@ export type Row = Pick<Part, 'id' | 'name' | 'mesh' | 'size' | 'reverse' | 'fitm
   parent: string
   via: string
   method?: string
+  rawSize?: string
+  twinPorts?: boolean
 }
-export type Plan = { title: string; runs: number; rows: Row[] }
+export type Plan = {
+  title: string
+  runs: number
+  rows: Row[]
+  moduleId?: string
+  questions?: string[]
+  sourceRuns?: number
+}
 export const modules = [
   ['Water source to tank', 1],
   ['Tank to tank', 10],
@@ -56,8 +66,9 @@ const labels: Record<Type, string> = {
 }
 export const gateId = (id: string) => 'gate-' + id
 export function portNames(row: Row) {
+  if (row.mesh === 'manifold') return outlets.map((o) => o.port)
   if (row.mesh === 'tee') return ['out', 'branch']
-  if (row.mesh === 'filter' && row.id === 'normal') return ['left', 'right']
+  if (row.mesh === 'filter' && row.twinPorts) return ['left', 'right']
   return ['out']
 }
 export function partFor(row: Row, turn: number): Part {
@@ -79,6 +90,13 @@ export function partFor(row: Row, turn: number): Part {
   const female = /[″"½¾¼]|inch|\bin\b/i.test(size)
   const ports: Part['ports'] = { in: port(-1, 'compression'), out: port(1, 'compression') }
   switch (mesh) {
+    case 'manifold':
+      ports.in = port(-1.4, 'female')
+      delete ports.out
+      outlets.forEach((o, i) => {
+        ports[o.port] = port(2.05, 'male', (i - 1.5) * 1.98, false, 'outlet-' + id + '-' + o.number)
+      })
+      break
     case 'pipe':
     case 'ldpe':
       ports.in = port(-1.43, 'pipe')
@@ -121,7 +139,7 @@ export function partFor(row: Row, turn: number): Part {
     case 'pump':
     case 'filter':
       ports.in = port(-1, 'boundary')
-      if (id === 'normal') {
+      if (mesh === 'filter' && row.twinPorts) {
         delete ports.out
         ports.left = port(1, 'male', -1.36)
         ports.right = port(1, 'male', 1.36)
@@ -143,6 +161,7 @@ export function partFor(row: Row, turn: number): Part {
     method,
     reverse,
     dimensions: dimensions(size),
+    rawSize: row.rawSize,
     fitmentUnconfirmed,
   }
 }
@@ -179,6 +198,9 @@ export function assemble(plan: Plan): Assembly {
     }
   }
   walk(source, 0)
+  parts.sort(
+    (a, b) => rows.findIndex((row) => row.id === a.id) - rows.findIndex((row) => row.id === b.id),
+  )
   let fittings = parts.filter((p) => !['pipe', 'ldpe', 'wall', 'pump', 'filter'].includes(p.mesh))
   if (!fittings.length) fittings = parts
   const steps = fittings.map((p) => ({
@@ -226,6 +248,7 @@ export function catalog(index: number, backup = false, normal = false): Assembly
       parent,
       via,
       reverse: mesh === 'mta',
+      twinPorts: mesh === 'filter' && normal,
       fitmentUnconfirmed: uncertain && mesh !== 'pipe',
     })
   }
@@ -274,7 +297,7 @@ export function catalog(index: number, backup = false, normal = false): Assembly
       'filter',
       'Sand filter · normal flow',
       '¾″ male ×2',
-      'Two normal-flow ports, listed as ¾″ male. The backup plan references 25 mm.',
+      'Two normal-flow ports, listed as ¾″ male. Both connections require fitment verification.',
     )
     for (const side of ['left', 'right']) {
       add(
@@ -297,14 +320,7 @@ export function catalog(index: number, backup = false, normal = false): Assembly
         backup ? '1″ / 32 mm' : '1″ / 25 mm',
         'Source-listed pump outlet',
       )
-    else
-      add(
-        'wash',
-        'filter',
-        'Sand filter · backwash',
-        backup ? '1″ female / 32 mm' : '1″ female / 25 mm',
-        'Source-listed backwash port',
-      )
+    else add('wash', 'filter', 'Sand filter · backwash', '1″ female', 'Source-listed backwash port')
     if (backup) {
       add(
         'bush',

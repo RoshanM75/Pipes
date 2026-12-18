@@ -1,5 +1,12 @@
 import { catalog, modules, auxiliary, type Plan } from './catalog'
-import { confirmedAssembly, loadSaved, storageKey, documentFor, download } from './importSchema'
+import {
+  identify,
+  confirmedAssembly,
+  loadSaved,
+  storageKey,
+  documentFor,
+  download,
+} from './importSchema'
 import { AssemblyContext, useAssembly, prepare } from './AssemblyContext'
 import DiagramImporter from './DiagramImporter'
 import { useMemo, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -47,6 +54,8 @@ import { presets, type View } from './Camera'
 import { pieceNames } from './models'
 import { Brand, ManifoldIcon, Thumbnail } from './Artwork'
 import './style.css'
+import { SystemControls } from './SystemView'
+import { gatesFor, type Selection } from './system'
 
 function hasWebGL2() {
   try {
@@ -61,7 +70,6 @@ function hasWebGL2() {
 const is3D = hasWebGL2()
 const Display = is3D ? Viewer : Diagram
 
-type Selection = { index: number; backup: boolean; normal: boolean }
 type Controls = {
   current: Selection
   choose: (i: number, backup?: boolean, normal?: boolean) => void
@@ -99,12 +107,16 @@ function Workspace() {
   function save(plan: Plan) {
     const next = saved.slice(),
       slot = importing === 'edit' ? index - count : saved.length
-    next[slot] = plan
+    next[slot] = identify(plan, saved, importing === 'edit' ? slot : undefined)
     const docs = next.map((p) => documentFor(p))
     try {
+      const stored = JSON.parse(localStorage.getItem(storageKey) ?? '[]')
+      if (!Array.isArray(stored) || stored.length !== saved.length) throw Error('Catalog changed')
       localStorage.setItem(storageKey, JSON.stringify(docs))
     } catch {
-      throw Error('Could not save locally. Check site storage and available space.')
+      throw Error(
+        'Could not save. Check available storage or reload to review changes in another tab.',
+      )
     }
     setSaved(next)
     setImporting(null)
@@ -118,7 +130,7 @@ function Workspace() {
   return (
     <AssemblyContext.Provider value={data}>
       <App
-        key={[index, backup, normal, revision].join('-')}
+        key={[index, revision].join('-')}
         controls={{ current, choose, saved, upload, dark, setDark }}
       />
       {importing && (
@@ -126,6 +138,7 @@ function Workspace() {
           <DiagramImporter
             close={() => setImporting(null)}
             save={save}
+            knownIds={saved.map((p) => p.moduleId!)}
             existing={importing === 'edit' ? custom : undefined}
           />
         </div>
@@ -258,6 +271,7 @@ function Variants({ controls }: { controls: Controls }) {
 
 function Sidebar({
   controls,
+  pause,
   valves,
   toggle,
   inspect,
@@ -266,6 +280,7 @@ function Sidebar({
   help,
 }: {
   controls: Controls
+  pause: () => void
   valves: Valves
   toggle: (id: string) => void
   inspect: (id: string) => void
@@ -282,6 +297,12 @@ function Sidebar({
   return (
     <aside>
       <ModuleList controls={controls} home={home} />
+      <SystemControls
+        current={controls.current}
+        custom={controls.saved[controls.current.index - count]}
+        valves={valves}
+        pause={pause}
+      />
       <section>
         <h2>Components</h2>
         {componentRows.map((ids) => {
@@ -400,6 +421,19 @@ function App({ controls }: { controls: Controls }) {
   const part = selected ? partsById[selected] : null
   const branch = manifold && outlets.find((o) => o.fitting === selected || o.pipe === selected)
   const panel = step !== null || !!part
+  const [previous, setPrevious] = useState(pipeline)
+  if (previous !== pipeline) {
+    setPrevious(pipeline)
+    setValves(gatesFor(pipeline, valves))
+    if (selected && previous.parts.find((p) => p.id === selected)?.mesh !== part?.mesh)
+      setSelected(null)
+    setStep(null)
+    setPlaying(false)
+    setPiece(null)
+    setBreakdown(false)
+    setFree(false)
+    setView({ name: presets[0], serial: view.serial + 1 })
+  }
 
   function frame(name = presets[0]) {
     setView((v) => ({ name, serial: v.serial + 1 }))
@@ -558,6 +592,7 @@ function App({ controls }: { controls: Controls }) {
         )}
         {side && (
           <Sidebar
+            pause={() => setPlaying(false)}
             controls={{
               ...controls,
               upload: (edit) => {
@@ -575,6 +610,7 @@ function App({ controls }: { controls: Controls }) {
         )}
         <main className="relative flex-1" aria-label="Interactive piping viewer">
           <Display
+            key={[controls.current.backup, controls.current.normal].join('-')}
             {...{
               amount,
               flow,
@@ -748,8 +784,8 @@ function App({ controls }: { controls: Controls }) {
                   <h2>
                     Guide · Step {step + 1} of {pipeline.steps.length}
                   </h2>
-                  <h3>{pipeline.steps[step].title}</h3>
-                  <p>{pipeline.steps[step].text}</p>
+                  <h3>{pipeline.steps[step]?.title}</h3>
+                  <p>{pipeline.steps[step]?.text}</p>
                   <div className="progress flex gap-1">
                     {pipeline.steps.map((s, i) => (
                       <button

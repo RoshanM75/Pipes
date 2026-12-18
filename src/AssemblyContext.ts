@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react'
 import {
   add,
+  pipeline as showcase,
   layout,
   portsAt as getPort,
   type Assembly,
@@ -26,8 +27,10 @@ export function prepare(pipeline: Assembly) {
         ? portsAt([b, 'out'], at)
         : at[b]
     const turn: Point =
-      partsById[a].mesh === 'manifold' || (a === 'normal' && partsById[a].mesh === 'filter')
-        ? [p[0], 0, at[a][2]]
+      partsById[a].mesh === 'manifold' || partsById[a].ports.left
+        ? partsById[a].ports[link.from[1]].axis[0]
+          ? [at[a][0], 0, p[2]]
+          : [p[0], 0, at[a][2]]
         : at[a]
     return [start, at[a], turn, p, q, at[b], end]
   }
@@ -39,7 +42,7 @@ export function prepare(pipeline: Assembly) {
         name: p.mesh === 'manifold' ? 'Outlet ' + (i + 1) : p.name,
       })),
   )
-  const manifold = pipeline.parts.some((p) => p.mesh === 'manifold')
+  const manifold = pipeline === showcase
   return {
     pipeline,
     assembled,

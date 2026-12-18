@@ -1,0 +1,193 @@
+.system-buttons {
+  padding: 0 14px 8px;
+}
+.system-buttons button {
+  white-space: nowrap;
+}
+.system.importer {
+  width: min(850px, 96vw);
+  font-size: 13px;
+}
+.system .import-head h2 {
+  margin: 0;
+}
+.system .import-head h3 {
+  overflow-wrap: anywhere;
+}
+.system .project-tools,
+.install-options,
+.scenario-inputs,
+.project-row,
+.system-summary,
+.route-strip,
+.route-strip div,
+.installed-gates,
+.system .link-button,
+.field-check,
+.installed-gates label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.system .project-tools,
+.install-options,
+.project-row {
+  align-items: flex-end;
+  margin-bottom: 14px;
+}
+.system .project-tools label,
+.install-options label,
+.scenario-inputs label {
+  flex: 1;
+  min-width: 94px;
+}
+.system .project-tools button,
+.install-options button {
+  min-height: 36px;
+}
+.route-strip {
+  padding: 14px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.route-strip button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  color: var(--soft);
+  border: 1px solid var(--line);
+  max-width: 70vw;
+  overflow-wrap: anywhere;
+}
+.route-strip button[aria-pressed='true'] {
+  border-color: var(--primary);
+  background: var(--active);
+  color: var(--primary);
+}
+.system .link-button {
+  margin: 0;
+  gap: 5px;
+  font-size: 12px;
+}
+.system strong {
+  font-size: 14px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.installed-detail,
+.scenario-pair section,
+.system-summary {
+  border-radius: 12px;
+  padding: 16px;
+  background: var(--sub);
+  border: 1px solid var(--line);
+}
+.install-options,
+.installed-gates,
+.field-check {
+  margin-top: 14px;
+}
+.field-check,
+.installed-gates label {
+  gap: 6px;
+}
+.system input[type='checkbox'] {
+  accent-color: var(--primary);
+}
+.system-summary {
+  justify-content: space-between;
+  color: var(--primary);
+}
+.scenario-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+.scenario-pair details {
+  margin-top: 10px;
+  color: var(--soft);
+  font-size: 12px;
+}
+.scenario-pair summary {
+  color: var(--primary);
+  cursor: pointer;
+}
+.scenario-inputs {
+  margin-top: 9px;
+  gap: 7px;
+}
+.scenario-result {
+  color: var(--primary);
+  font-weight: 550;
+  margin-top: 12px;
+}
+.project-lines {
+  margin: 20px 0;
+}
+.project-lines > small {
+  margin-left: 8px;
+  color: var(--soft);
+}
+.project-row {
+  flex-wrap: nowrap;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  padding: 9px 0;
+  margin-bottom: 0;
+}
+.project-row > div {
+  flex: 1;
+  align-self: center;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.project-row label {
+  width: 17%;
+}
+.project-row small {
+  display: block;
+  color: var(--muted);
+}
+.project-row b {
+  width: 13%;
+  align-self: center;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.system input[aria-invalid='true'] {
+  outline: 1px solid #e04a38;
+}
+@media (max-width: 760px) {
+  .scenario-pair {
+    grid-template-columns: 1fr;
+  }
+  .project-row {
+    flex-wrap: wrap;
+  }
+  .project-row > div {
+    flex-basis: 100%;
+  }
+  .project-row label {
+    flex: 1;
+    font-size: 11px;
+  }
+  .project-row b {
+    width: 21%;
+  }
+  .system .project-tools button {
+    width: 100%;
+  }
+  .system .import-head h3 {
+    font-size: 16px;
+  }
+  .system .route-strip {
+    gap: 5px;
+  }
+  .system-buttons button {
+    font-size: 11px;
+  }
+}

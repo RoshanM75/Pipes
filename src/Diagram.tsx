@@ -133,7 +133,9 @@ function Handle({ open }: { open: boolean }) {
   )
 }
 
-function Breakdown({ piece, onPiece, valves }: ViewerProps) {
+function Breakdown({ piece, onPiece, valves, selected }: ViewerProps) {
+  const { partsById } = useAssembly()
+  const body = partsById[selected!]
   return (
     <g>
       {outlets.map((o, i) => (
@@ -166,7 +168,7 @@ function Breakdown({ piece, onPiece, valves }: ViewerProps) {
           {outlets.map((o, j) => (
             <g key={o.id} transform={`translate(${j * 2 - 3} 0)`}>
               {i === 0 ? (
-                <Handle open={valves[o.id]} />
+                <Handle open={valves[body.ports[o.port].valve!]} />
               ) : i === 1 ? (
                 <>
                   <rect fill="#8096a9" x="-.112" y="-.39" width=".224" height=".78" />
@@ -254,7 +256,7 @@ function Fitting({ p, s }: { p: Part; s: ViewerProps }) {
           <Sleeve start={-1} end={0.32} r={1.02} />
           <ellipse cy=".32" rx=".94" ry=".54" fill={m === 'pump' ? '#286ead' : '#54667e'} />
         </g>
-        {p.id === 'normal' ? (
+        {p.ports.left ? (
           <>
             <g transform={header}>
               <Sleeve start={-1.58} end={1.58} r={0.46} />
@@ -397,15 +399,22 @@ export default function Diagram(s: ViewerProps) {
                   <title>{p.name}</title>
                   {p.mesh === 'manifold' ? (
                     <>
-                      <g transform={axial}>
+                      <g transform={axis(p.turn ?? 0)}>
                         <Collar start={-1.4} end={-0.52} r={0.59} orange />
                       </g>
-                      <g transform={header}>
+                      <g transform={axis((p.turn ?? 0) - 1)}>
                         <Sleeve start={-3.81} end={3.81} r={0.52} />
                       </g>
                       {outlets.map((o) => (
-                        <g key={o.id} transform={position([p.ports[o.port].position[0], 0, 0])}>
-                          <g transform={axial}>
+                        <g
+                          key={o.id}
+                          transform={position(
+                            p.ports[o.port].position.map(
+                              (n, i) => n - 2.05 * p.ports[o.port].axis[i],
+                            ) as Point,
+                          )}
+                        >
+                          <g transform={axis(p.turn ?? 0)}>
                             <Sleeve start={0} end={1.02} r={0.525} />
                             <Collar start={1} end={1.55} r={0.51} />
                             <Threads start={1.55} />
@@ -414,12 +423,12 @@ export default function Diagram(s: ViewerProps) {
                             transform="translate(.23 -.42)"
                             onClick={(e) => {
                               e.stopPropagation()
-                              s.toggle(o.id)
+                              s.toggle(p.ports[o.port].valve!)
                             }}
                           >
                             <title>{'Outlet ' + o.number}</title>
                             <ellipse cy=".1" rx=".58" ry=".42" fill="#1d2834" />
-                            <Handle open={s.valves[o.id]} />
+                            <Handle open={s.valves[p.ports[o.port].valve!]} />
                           </g>
                         </g>
                       ))}

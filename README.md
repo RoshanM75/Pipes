@@ -36,19 +36,39 @@ Open the local URL printed by Vite. The 3D viewer uses WebGL 2. Devices without 
 - Choose Water flow and click an orange handle, or toggle a valve switch with Space or Enter. Closing one manifold outlet stops its branch. Closing all four stops the inlet animation. On the tee, the main run stays open when the offtake valve closes.
 - On a phone, open the sidebar using the top-left menu or the Valves or Modules button.
 
+## Plan a tank-to-zone route
+
+1. Use **System View** to name a project or reopen one. Close it, select a catalog or custom assembly, choose its variant and set its valves. **Add to system** installs one assembly with those choices. The source label ×89 still represents one installed tee assembly per click.
+2. Install modules in tank-to-zone order. In **Installed route**, select an instance and choose its outlet if it has multiple paths. For a pump, filter or tee, choose the installed plan or port and press **Apply variant**. Catalog preview changes stay separate. Replacements clear their old inputs, reset the field check and recalculate the estimate and scenarios. Unchanged parts retain their inputs.
+3. In **Purchase estimate**, enter lengths and per-metre pipe prices, then prices per fitting. Use a single currency. Only fully priced lines contribute to the subtotal. The estimate includes all modeled sections, including branches outside the selected hydraulic route. Supply equipment and tank walls serve as boundaries.
+4. Under **Hydraulics**, enter flow in L/min, supply head in metres including any pump contribution, and signed elevation change in metres. Positive change means uphill. Enter a measured inside diameter for each part on the route, the Darcy friction factor and length for each pipe, and the loss coefficient K for each fitting. No prices, bores, friction factors or K values are inferred from model geometry. Expand **Needs input** to see gaps and closed valves.
+5. Compare the two operating scenarios. They share the selected route and entered coefficients. Record **I checked the installed fittings and sizes on site** only after a field check. This records your observation and keeps unresolved source warnings visible.
+
+The calculation uses one active path through each assembly and assumes zero demand on other paths. It uses the entered flow to compute velocity for each bore. Pipe loss is `f × (L/D) × v²/(2g)` and local loss is `K × v²/(2g)`, using SI units and `g = 9.80665 m/s²`. Remaining head is supply head less rise and summed losses. The app does not solve a simultaneous branch network, infer a pump curve, model losses between modules, or certify fitment. Check that each module belongs on the intended path. See the [EPANET network model](https://epanet-manual.readthedocs.io/en/latest/3_network_model.html) for background on head loss.
+
+Projects remain in this browser under `pipes.projects.v1`. Installing a custom assembly saves a snapshot, so later catalog edits leave it intact. The assembly JSON export described below covers one custom module. Project prices, scenarios and site checks stay on this device.
+
 ## Import and save an assembly
 
-1. Choose **+ Upload Piping Diagram**. Preview a JPEG, PNG, WebP or PDF up to 25 MB. Select a page for a multipage PDF. **Review demo sample** always opens a fixed water-source example. It does not analyze the file.
+1. Choose **+ Upload Piping Diagram**. Preview a JPEG, PNG, WebP or PDF up to 25 MB. Select a page for a multipage PDF. **Review demo sample** always opens a fixed water-source example. It does not analyze the file. For your own drawing, choose **Trace manually** and keep the reference open while editing. **Clear file** removes the preview.
 2. For local parsing, choose **Text notes** and **Use example**, or enter parts in flow order separated by arrows or new lines. Try `From 32 mm main → 32 × 25 reducing tee → ball valve → 25 mm pipe.`
-3. Review the title, number of runs, names, shapes, sizes and upstream ports. Fill in missing dimensions from a verified source. For the example, the valve needs a size and the tee needs an outlet choice. Bare numbers in notes default to mm and prompt a fitment check.
-4. Add or remove parts as needed. Each custom assembly uses 2–24 parts in a connected tree with one inlet. The editor rejects loops, duplicated ports and missing sizes. Review the fitment warnings, tick the confirmation box and choose **Generate assembly**. Any edit clears confirmation.
-5. The new module opens in the viewer and is saved in this browser’s local storage. Use **Edit** to update it or **Export JSON** to save a copy before clearing site data. **Upload Piping Diagram → JSON import** validates a version 1 `pipelineData.json` file up to 500 KB and opens it for review as a new module.
+3. Review the title, number of runs, names, shapes, sizes and upstream ports. Fill in missing dimensions from a verified source. For the example, set the valve’s upstream port to the tee’s **branch** and check the valve size. Select **Unknown** when no verified size exists. The drawing uses representative geometry and retains a fitment warning. Bare numbers in notes default to mm and prompt a fitment check. Prefix notes with `Runs: 12;` to preserve an explicit source quantity.
+4. Use the arrows to change guide order without rewiring ports. Add or remove parts as needed. Check the numbered connection map and assign the upstream port for each inlet. Each custom assembly uses 2–24 parts in a connected tree with one inlet. The editor rejects loops, duplicated ports and unreviewed blank sizes. Review the fitment warnings, tick the confirmation box and choose **Generate assembly**. Any edit clears confirmation.
+5. The new module opens in the viewer and is saved in this browser’s local storage. Use **Edit** to update it or **Export JSON** to save a copy before clearing site data. **Upload Piping Diagram → JSON import** validates a version 1 `pipelineData.json` file up to 500 KB and opens it for review as a new module. Reused IDs get a separate copy. Old version 1 files remain readable.
 
-Local storage contains assembly data only. The original file, preview and pasted notes are not saved with the assembly.
+The back arrow preserves the draft inside the open dialog. After a failed request or invalid import, use **Resume draft**. Closing the dialog discards unconfirmed changes. The original file and full notes stay out of local storage. Reviewed names, source size labels and unresolved questions are saved with the assembly.
 
-## Optional live parsing client
+## Optional live parsing service
 
 The published site uses local mode. To enable **Send for live parsing**, set the public `VITE_PIPING_ENDPOINT` environment variable to your service URL before starting Vite or building the Pages snapshot. Use HTTPS outside localhost. The backend is separately hosted. Keep any `OPENAI_API_KEY` exclusively in the backend environment. Never include secrets in the endpoint URL, a Vite variable or this repository.
+
+For local development, supply the key to the server process through its environment and run `npm run parser` in a separate terminal. It listens on `127.0.0.1:8787` and accepts the origin `http://localhost:5173` by default. Set `PIPES_ORIGIN` on the server if Vite reports a different origin. Start the frontend with the command below.
+
+```sh
+VITE_PIPING_ENDPOINT=http://127.0.0.1:8787/api/parse npm run dev
+```
+
+The optional server uses the OpenAI Responses API with structured output. `PIPES_MODEL` selects the model. The server checks the request size, decodes and re-encodes the JPEG, and validates the provider response against a strict schema and the same graph rules as the client. It does not log source content. A missing key returns HTTP 503. This loopback service is for development. Before using a publicly reachable endpoint, put authentication, rate limits and spending controls in front of the provider. The Pages build includes no provider credentials and runs no backend code.
 
 Only the live action sends a request. Allow JSON POST requests from the intended site origin. The client omits credentials and refuses redirects. It sends either `{"notes":"..."}` or `{"image":"data:image/jpeg;base64,...","page":1}` with a rendered preview of the selected page or photo. Only submit material you have permission to share.
 
@@ -67,11 +87,12 @@ const response = documentFor({
 }, true)
 ```
 
-The response includes the source, anchor, parts, dimensions with units, named ports and explicit links. Supported import shapes are `pipe`, `ldpe`, `mta`, `fta`, `tee`, `elbow`, `reducer`, `bush`, `barb`, `valve` and `offtake`. Each has an inlet and an outlet. A tee also has a branch. The client validates the graph, compares port data and dimensions with the shared model, and rebuilds geometry locally. Only live drafts can have empty sizes. The user must supply those sizes before generation.
+The response includes the source, anchor, parts, dimensions with units, named ports and explicit links. Supported import shapes are `pipe`, `ldpe`, `mta`, `fta`, `tee`, `elbow`, `reducer`, `bush`, `barb`, `valve`, `offtake`, `wall`, `tank`, `pump`, `filter` and `manifold`. An ordinary link goes from `out` to `in`. Tees also support `branch` and manifolds use `branch-1` through `branch-4`. The client validates the graph, compares port data and dimensions with the shared model, and rebuilds geometry locally. A draft can have empty sizes. The user must enter a size or explicitly mark it unknown before generation.
 
 ## Verify and publish
 
 ```sh
+npm run typecheck
 npm test
 npm run build
 npm run preview
@@ -84,7 +105,7 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-The browser checks build the app, serve it at `/Pipes/`, exercise the 3D manifold, test the catalog and diagram fallback, and verify mobile review, PDF selection, persistence and re-import.
+The browser checks build the app, serve it at `/Pipes/`, exercise the 3D manifold, test the catalog and diagram fallback, and verify installation, pricing, hydraulic scenarios, custom 3D inspection, mobile review, PDF selection, persistence, duplicate handling and re-import. Live request tests use local fixtures.
 
 Pages serves the root of `main`. After changing the app, run `npm run build:pages`. Commit the generated root `index.html` and entire `site/` directory, including stale asset deletions, with your source changes. Keep `.nojekyll`. Relative asset URLs work under the case-sensitive project path. A regular build writes to `dist/` and leaves the published snapshot untouched.
 
@@ -92,6 +113,6 @@ Pages serves the root of `main`. After changing the app, run `npm run build:page
 
 The meshes, thumbnails and interface are original procedural work. Reference photographs, the source PDF, the sketch and third-party product models are excluded. The build includes dependency notices and license files. Keep them with the distribution.
 
-Dimensions beyond the supplied nominal sizes, valve internals and flow paths are illustrative. Exploded views trace the intended route across gaps. This viewer does not calculate pressure, flow rate or mechanical compatibility. No product-specific installation instructions have been verified.
+Dimensions beyond the supplied nominal sizes, valve internals and flow paths are illustrative. Exploded views trace the intended route across gaps. The 3D flow animation illustrates open paths independently of the numerical route scenarios. No product-specific installation instructions have been verified.
 
-The manifold lives in `src/pipelineData.ts`. The remaining catalog and assembly builder live in `src/catalog.ts`. Named ports and links drive placement, explosion and routing in both renderers. The importer uses `src/DiagramImporter.tsx`, `src/preview.ts`, `src/parsePipingDiagram.ts` and `src/importSchema.ts`.
+The manifold lives in `src/pipelineData.ts`. The remaining catalog and assembly builder live in `src/catalog.ts`. Named ports and links drive placement, explosion and routing in both renderers. Project data and calculations live in `src/system.ts` and `src/SystemView.tsx`. The importer uses `src/DiagramImporter.tsx`, `src/preview.ts`, `src/parsePipingDiagram.ts` and `src/importSchema.ts`.

@@ -1,0 +1,467 @@
+import { useRef, useState, useEffect } from 'react'
+import { ArrowRight, Check, Plus, X, Trash2, Network } from 'lucide-react'
+import { type Plan } from './catalog'
+import type { Valves } from './pipelineData'
+import {
+  install,
+  applyVariant,
+  components,
+  ends,
+  resolve,
+  estimate,
+  analyze,
+  route,
+  isPipe,
+  type Installed,
+  type Projects,
+  type Selection,
+  type Inputs,
+  projectKey,
+  readProjects,
+  freshProject,
+  numeric,
+} from './system'
+import './system.css'
+
+function Input({
+  label,
+  value,
+  change,
+  kind = 'positive',
+}: {
+  label: string
+  value?: string
+  change: (value: string) => void
+  kind?: Parameters<typeof numeric>[1]
+}) {
+  return (
+    <label>
+      {label}
+      <input
+        type="number"
+        step="any"
+        min={kind === 'signed' ? undefined : 0}
+        placeholder="—"
+        value={value ?? ''}
+        aria-invalid={!!value && numeric(value, kind) === undefined}
+        onChange={(e) => change(e.target.value)}
+      />
+    </label>
+  )
+}
+function Instance({ item, update }: { item: Installed; update: (item: Installed) => void }) {
+  const [backup, setBackup] = useState(item.backup)
+  const [normal, setNormal] = useState(item.normal)
+  const data = resolve(item),
+    terminals = ends(data)
+  return (
+    <>
+      {data.note && <p className="warning">{data.note}</p>}
+      {!item.custom && [2, 3, 5].includes(item.index) && (
+        <div className="install-options">
+          {item.index === 3 && (
+            <label>
+              Installed port
+              <select
+                value={normal ? 'normal' : 'wash'}
+                onChange={(e) => setNormal(e.target.value === 'normal')}
+              >
+                <option value="wash">Backwash</option>
+                <option value="normal">Normal flow</option>
+              </select>
+            </label>
+          )}
+          <label>
+            Installed variant
+            <select value={backup ? 'b' : 'a'} onChange={(e) => setBackup(e.target.value === 'b')}>
+              <option value="a">{item.index === 5 ? 'Option A · Valve' : 'Preferred'}</option>
+              <option value="b">{item.index === 5 ? 'Option B · Adapter' : 'Backup'}</option>
+            </select>
+          </label>
+          <button
+            className="primary"
+            disabled={backup === item.backup && normal === item.normal}
+            onClick={() => update(applyVariant(item, backup, normal))}
+          >
+            Apply variant
+          </button>
+        </div>
+      )}
+      {terminals.length > 1 && (
+        <label>
+          Route to outlet
+          <select
+            value={item.terminal}
+            onChange={(e) => update({ ...item, terminal: e.target.value, checked: false })}
+          >
+            <option value="">Choose one path</option>
+            {terminals.map((p, i) => {
+              const edge = data.links.find((l) => l.to[0] === p.id)
+              return (
+                <option key={p.id} value={p.id}>
+                  {i + 1}. {p.name} · {p.size} ({edge?.from[1]})
+                </option>
+              )
+            })}
+          </select>
+        </label>
+      )}
+      <div className="installed-gates">
+        {Object.keys(item.valves).map((key, i) => (
+          <label key={key}>
+            <input
+              type="checkbox"
+              checked={item.valves[key]}
+              onChange={(e) =>
+                update({ ...item, valves: { ...item.valves, [key]: e.target.checked } })
+              }
+            />
+            {
+              data.parts.find((p) => Object.values(p.ports).some((port) => port.valve === key))
+                ?.name
+            }{' '}
+            {i + 1} open
+          </label>
+        ))}
+      </div>
+      <label className="field-check">
+        <input
+          type="checkbox"
+          checked={item.checked}
+          onChange={(e) => update({ ...item, checked: e.target.checked })}
+        />
+        I checked the installed fittings and sizes on site
+      </label>
+    </>
+  )
+}
+function start() {
+  try {
+    return readProjects(localStorage.getItem(projectKey))
+  } catch {
+    return null
+  }
+}
+export function SystemControls({
+  current,
+  custom,
+  valves,
+  pause,
+}: {
+  current: Selection
+  custom?: Plan
+  valves: Valves
+  pause: () => void
+}) {
+  const [book, setBook] = useState(start)
+  const [problem, setProblem] = useState('')
+  const [selected, setSelected] = useState('')
+  const [tab, show] = useState(0)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const project = book?.projects.find((p) => p.id === book.active)
+  const items = project?.items ?? []
+  const item = items.find((i) => i.id === selected) ?? items.at(-1)
+  const costs = estimate(items)
+  function store(next: Projects) {
+    try {
+      localStorage.setItem(projectKey, JSON.stringify(next))
+      setBook(next)
+      setProblem('')
+    } catch {
+      setProblem('Could not save. Check browser storage space.')
+    }
+  }
+  function change(patch: Partial<NonNullable<typeof project>>) {
+    if (project && book)
+      store({
+        ...book,
+        projects: book.projects.map((p) => (p === project ? { ...p, ...patch } : p)),
+      })
+  }
+  function update(newItem: Installed) {
+    change({ items: items.map((i) => (i.id === newItem.id ? newItem : i)) })
+  }
+  function open(add = false) {
+    pause()
+    if (add && project) {
+      const next = install(current, valves, custom)
+      change({ items: [...items, next] })
+      setSelected(next.id)
+    }
+    show(0)
+    dialog.current?.showModal()
+  }
+  useEffect(() => {
+    const node = dialog.current
+    return () => node?.close()
+  }, [])
+  return (
+    <>
+      <div className="custom-actions system-buttons">
+        <button onClick={() => open(true)}>
+          <Plus size={14} />
+          Add to system
+        </button>
+        <button onClick={() => open()}>
+          <Network size={14} />
+          System View
+        </button>
+      </div>
+      <dialog ref={dialog} className="importer system" aria-label="System View">
+        <div className="import-head flex items-center gap-2">
+          <div>
+            <h2>System View · Saved on this device</h2>
+            <h3>{project?.name || 'Project'}</h3>
+          </div>
+          <button
+            className="icon ml-auto"
+            aria-label="Close system"
+            onClick={() => dialog.current?.close()}
+          >
+            <X />
+          </button>
+        </div>
+        {problem && (
+          <p role="alert" className="problem">
+            {problem}
+          </p>
+        )}
+        {!project || !book ? (
+          <p className="problem">
+            Stored projects could not be read. Existing data has been left untouched.
+          </p>
+        ) : (
+          <div className="import-body">
+            <div className="project-tools">
+              <label>
+                Project
+                <select
+                  value={book.active}
+                  onChange={(e) => store({ ...book, active: e.target.value })}
+                >
+                  {book.projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name || 'Project'}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Project name
+                <input
+                  maxLength={60}
+                  value={project.name}
+                  onChange={(e) => change({ name: e.target.value })}
+                />
+              </label>
+              <button
+                className="secondary"
+                onClick={() => {
+                  const p = freshProject('System ' + (book.projects.length + 1))
+                  store({ ...book, active: p.id, projects: [...book.projects, p] })
+                  show(0)
+                }}
+              >
+                <Plus size={14} />
+                New project
+              </button>
+            </div>
+            <div className="modes">
+              {['Installed route', 'Purchase estimate', 'Hydraulics'].map((t, i) => (
+                <button key={t} aria-pressed={i === tab} onClick={() => show(i)}>
+                  {t}
+                </button>
+              ))}
+            </div>
+            {!items.length ? (
+              <p className="hint">
+                Select a module in the catalog, then choose Add to system. Each click installs one
+                assembly.
+              </p>
+            ) : (
+              <>
+                {tab === 0 && (
+                  <>
+                    <p className="hint">
+                      Tank to zone · One path through each assembly, in installation order. Check
+                      fitment between modules on site.
+                    </p>
+                    <div className="route-strip">
+                      <b>Tank</b>
+                      {items.map((i, n) => (
+                        <div key={i.id}>
+                          <ArrowRight size={15} />
+                          <button aria-pressed={i === item} onClick={() => setSelected(i.id)}>
+                            {n + 1}. {resolve(i).title} {i.checked && <Check size={14} />}
+                          </button>
+                        </div>
+                      ))}
+                      <ArrowRight size={15} />
+                      <b>Zone</b>
+                    </div>
+                    {item && (
+                      <div className="installed-detail">
+                        <div className="flex items-center justify-between">
+                          <strong>{resolve(item).title}</strong>
+                          <button
+                            className="link-button"
+                            onClick={() => change({ items: items.filter((i) => i !== item) })}
+                          >
+                            <Trash2 size={14} />
+                            Remove instance
+                          </button>
+                        </div>
+                        <p className="hint">
+                          {resolve(item)
+                            .parts.map((p) => p.name + ' ' + p.size)
+                            .join(' · ')}
+                        </p>
+                        <Instance key={item.id} item={item} update={update} />
+                      </div>
+                    )}
+                    <p className="hint">
+                      {items.filter((i) => i.checked).length} of {items.length} field checks
+                      complete. Catalog previews leave installed choices unchanged.
+                    </p>
+                  </>
+                )}
+                {tab === 1 && (
+                  <>
+                    <div className="system-summary">
+                      <strong>
+                        {costs.missing ? 'Priced subtotal' : 'Total'} · {costs.subtotal.toFixed(2)}
+                      </strong>
+                      <span>
+                        {costs.lines.length} installed parts · {costs.missing} incomplete
+                      </span>
+                    </div>
+                    <p className="hint">
+                      Use one currency throughout. Enter pipe prices per metre and fitting prices
+                      per piece. Supply equipment and tank walls are excluded.
+                    </p>
+                  </>
+                )}
+                {tab === 2 && (
+                  <>
+                    <p className="hint">
+                      One active path from tank to zone. Supply head includes any pump contribution.
+                      Enter the signed elevation change, measured inside diameters and loss
+                      coefficients. Other outlets carry no demand in this comparison.
+                    </p>
+                    <div className="scenario-pair">
+                      {project.scenarios.map((s, i) => {
+                        const result = analyze(items, s)
+                        return (
+                          <section key={i} aria-label={'Scenario ' + (i ? 'B' : 'A')}>
+                            <strong>Scenario {i ? 'B' : 'A'}</strong>
+                            <div className="scenario-inputs">
+                              {(['flow', 'head', 'rise'] as const).map((key, j) => (
+                                <Input
+                                  key={key}
+                                  label={['Flow (L/min)', 'Head (m)', 'Rise (m)'][j]}
+                                  kind={j === 2 ? 'signed' : j === 1 ? 'nonnegative' : 'positive'}
+                                  value={s[key]}
+                                  change={(value) =>
+                                    change({
+                                      scenarios: project.scenarios.map((v, n) =>
+                                        n === i ? { ...s, [key]: value } : v,
+                                      ),
+                                    })
+                                  }
+                                />
+                              ))}
+                            </div>
+                            {result.missing.length ? (
+                              <details>
+                                <summary>Needs input · {result.missing.length}</summary>
+                                {result.missing.map((m, j) => (
+                                  <p key={j}>{m}</p>
+                                ))}
+                              </details>
+                            ) : (
+                              <div className="scenario-result">
+                                Loss {result.loss!.toFixed(3)} m · Remaining head{' '}
+                                {result.remaining!.toFixed(3)} m
+                              </div>
+                            )}
+                          </section>
+                        )
+                      })}
+                    </div>
+                    <p className="hint">
+                      Darcy–Weisbach pipe losses and fitting K values are shared by both scenarios.
+                      This is a single-route estimate. Verify field conditions and all connections.
+                    </p>
+                  </>
+                )}
+                {tab > 0 &&
+                  items.map((i, n) => {
+                    const data = resolve(i),
+                      { ids } = route(i)
+                    return (
+                      <div key={i.id} className="project-lines">
+                        <strong>
+                          {n + 1}. {data.title}
+                        </strong>
+                        {data.note && <small>{data.note}</small>}
+                        {tab === 2 && !ids.size && (
+                          <p className="hint">Choose an outlet in Installed route.</p>
+                        )}
+                        {components(data)
+                          .filter((p) => tab === 1 || ids.has(p.id))
+                          .map((p) => {
+                            const a = i.inputs[p.id] ?? {},
+                              pipe = isPipe(p)
+                            const line = costs.lines.find(
+                              (l) => l.item === i.id && l.part.id === p.id,
+                            )
+                            const field = (key: keyof Inputs, label: string) => (
+                              <Input
+                                label={label}
+                                value={a[key]}
+                                kind={
+                                  key === 'price' || key === 'loss' ? 'nonnegative' : 'positive'
+                                }
+                                change={(value) =>
+                                  update({
+                                    ...i,
+                                    inputs: { ...i.inputs, [p.id]: { ...a, [key]: value } },
+                                  })
+                                }
+                              />
+                            )
+                            return (
+                              <div className="project-row" key={p.id}>
+                                <div>
+                                  {p.name}
+                                  <small>
+                                    {p.size}
+                                    {tab === 1 && !pipe ? ' · ×1' : ''}
+                                  </small>
+                                </div>
+                                {pipe && field('length', 'Length (m)')}
+                                {tab === 1 ? (
+                                  <>
+                                    {field('price', pipe ? 'Price / m' : 'Unit price')}
+                                    <b>{line?.cost?.toFixed(2) ?? '—'}</b>
+                                  </>
+                                ) : (
+                                  <>
+                                    {field('bore', 'Inside Ø (mm)')}
+                                    {pipe ? field('friction', 'Darcy f') : field('loss', 'Loss K')}
+                                  </>
+                                )}
+                              </div>
+                            )
+                          })}
+                      </div>
+                    )
+                  })}
+              </>
+            )}
+          </div>
+        )}
+      </dialog>
+    </>
+  )
+}

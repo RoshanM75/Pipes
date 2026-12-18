@@ -52,8 +52,10 @@ function framing(
     for (const p of pipeline.parts) {
       if (selected && !focus!.includes(p.id)) continue
       const [x, y, z] = positions[p.id]
-      if (p.mesh === 'manifold') include([x, y + 0.23, z + 0.31], 3.85, 0.84, 1.73)
-      else for (const corner of extent(p, [x, y, z])) include(corner, 0.34, 0.34, 0.34)
+      if (p.mesh === 'manifold') {
+        const side = (p.turn ?? 0) % 2
+        include([x, y + 0.23, z + (side ? 0 : 0.31)], side ? 2.1 : 3.85, 0.84, side ? 3.85 : 2.1)
+      } else for (const corner of extent(p, [x, y, z])) include(corner, 0.34, 0.34, 0.34)
     }
   const small = width <= 760
   const side = panel && !small ? 314 : 0

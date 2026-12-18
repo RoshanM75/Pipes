@@ -127,6 +127,10 @@ function Item({
   ])
   useFrame((_, dt) => {
     model.position.lerpVectors(start, end, progress.current)
+    if (part.mesh === 'manifold') {
+      if (s.breakdown) model.position.set(0, 0, 0)
+      model.rotation.y = s.breakdown ? 0 : ((part.turn ?? 0) * Math.PI) / 2
+    }
     if (!isValve) return
     for (const child of model.children) {
       const { at, travel, gate } = child.userData
@@ -153,7 +157,7 @@ function Item({
     else s.inspect(part.id)
   }
 
-  if (s.breakdown && !isValve) return null
+  if (s.breakdown && s.selected !== part.id) return null
   return (
     <group>
       <primitive

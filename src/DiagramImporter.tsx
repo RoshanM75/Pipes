@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
+  ChevronUp,
+  ChevronDown,
   ArrowRight,
   Box,
   FileJson,
@@ -22,7 +24,9 @@ export default function DiagramImporter({
   close,
   save,
   existing,
+  knownIds,
 }: {
+  knownIds: string[]
   close: () => void
   save: (p: Plan) => void
   existing?: Plan
@@ -35,6 +39,21 @@ export default function DiagramImporter({
   const [page, setPage] = useState(1)
   const [notes, setNotes] = useState('')
   const [plan, setPlan] = useState<Plan | undefined>(existing)
+  const [draft, setDraft] = useState<{ plan: Plan; origin: string }>()
+  const sequence = useRef(0)
+  function stop() {
+    sequence.current++
+    abort.current?.abort()
+    setPending(false)
+    setError('')
+  }
+  function replace(next?: File) {
+    stop()
+    setImage('')
+    setPages(1)
+    setPage(1)
+    setFile(next)
+  }
   const [origin, setOrigin] = useState(existing ? 'Saved assembly' : '')
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
@@ -44,6 +63,7 @@ export default function DiagramImporter({
     const node = dialog.current!
     node.showModal()
     return () => {
+      sequence.current++
       abort.current?.abort()
       node.close()
     }
@@ -80,6 +100,17 @@ export default function DiagramImporter({
   function change(id: string, patch: Partial<Row>) {
     if (plan) edit({ ...plan, rows: plan.rows.map((r) => (r.id === id ? { ...r, ...patch } : r)) })
   }
+  function move(index: number, direction: number) {
+    if (!plan) return
+    const rows = plan.rows.slice()
+    rows.splice(index + direction, 0, ...rows.splice(index, 1))
+    edit({ ...plan, rows })
+  }
+  function manual() {
+    const data = notesPlan('HDPE pipe → HDPE pipe')
+    setOrigin('Manual tracing · Choose both shapes and sizes')
+    edit(data)
+  }
   function add() {
     if (!plan) return
     const rows = plan.rows
@@ -115,6 +146,7 @@ export default function DiagramImporter({
       })
   }
   async function review(kind: 'demo' | 'live' | 'json', json?: File) {
+    const token = ++sequence.current
     setError('')
     setPending(true)
     try {
@@ -122,7 +154,9 @@ export default function DiagramImporter({
       if (kind === 'json') {
         if (!json || !json.name.toLowerCase().endsWith('.json') || json.size > 500000)
           throw Error('Select a pipelineData.json file under 500 KB.')
-        data = readDocument(JSON.parse(await json.text()))
+        const raw = await json.text()
+        if (token !== sequence.current) return
+        data = readDocument(JSON.parse(raw))
         setOrigin('Imported JSON · v1')
       } else if (kind === 'live') {
         const controller = new AbortController()
@@ -136,6 +170,7 @@ export default function DiagramImporter({
         } finally {
           clearTimeout(timer)
         }
+        if (token !== sequence.current) return
         setOrigin('Live result · Verify every part')
       } else {
         data = notesPlan(tab === 1 ? notes : sample)
@@ -143,7 +178,9 @@ export default function DiagramImporter({
         setOrigin(tab === 1 ? 'Local text parser' : 'Demo sample · Not extracted from your file')
       }
       edit(data)
+      setDraft(undefined)
     } catch (e) {
+      if (token !== sequence.current) return
       setError(
         e instanceof DOMException && e.name === 'AbortError'
           ? 'Parsing timed out. Please try again.'
@@ -152,7 +189,7 @@ export default function DiagramImporter({
             : (e as Error).message,
       )
     } finally {
-      setPending(false)
+      if (token === sequence.current) setPending(false)
     }
   }
   return (
@@ -163,6 +200,8 @@ export default function DiagramImporter({
             className="icon"
             aria-label="Back to inputs"
             onClick={() => {
+              setDraft({ plan, origin })
+              setChecked(false)
               setPlan(undefined)
               setError('')
             }}
@@ -181,15 +220,27 @@ export default function DiagramImporter({
       <div className="import-body">
         {!plan ? (
           <>
+            {draft && (
+              <button
+                className="resume"
+                onClick={() => {
+                  stop()
+                  setOrigin(draft.origin)
+                  edit(draft.plan)
+                }}
+              >
+                Resume draft · {draft.plan.title || 'Untitled'}
+              </button>
+            )}
             <div className="modes">
               {modes.map((label, i) => {
                 const Icon = [ImagePlus, FileText, FileJson][i]
                 return (
                   <button
                     key={label}
-                    disabled={pending}
                     aria-pressed={i === tab}
                     onClick={() => {
+                      stop()
                       setTab(i)
                       setError('')
                     }}
@@ -214,25 +265,28 @@ export default function DiagramImporter({
                     type="file"
                     aria-label="Diagram file"
                     accept="image/png,image/jpeg,image/webp,application/pdf"
-                    disabled={pending}
                     onChange={(e) => {
                       const next = e.target.files?.[0]
-                      if (next) {
-                        setPages(1)
-                        setPage(1)
-                        setFile(next)
-                      }
+                      if (next) replace(next)
                       e.target.value = ''
                     }}
                   />
                 </label>
+                {file && (
+                  <button className="link-button" onClick={() => replace()}>
+                    Clear file
+                  </button>
+                )}
                 {pages > 1 && (
                   <label className="page-number">
                     PDF page{' '}
                     <select
                       value={page}
-                      disabled={pending}
-                      onChange={(e) => setPage(+e.target.value)}
+                      onChange={(e) => {
+                        stop()
+                        setImage('')
+                        setPage(+e.target.value)
+                      }}
                     >
                       {Array.from({ length: pages }, (_, i) => (
                         <option key={i}>{i + 1}</option>
@@ -256,8 +310,10 @@ export default function DiagramImporter({
                     placeholder={example}
                     value={notes}
                     maxLength={5000}
-                    onChange={(e) => setNotes(e.target.value)}
-                    disabled={pending}
+                    onChange={(e) => {
+                      stop()
+                      setNotes(e.target.value)
+                    }}
                   />
                 </label>
                 <button
@@ -269,8 +325,8 @@ export default function DiagramImporter({
                 </button>
                 <p className="hint">
                   Separate parts with arrows or new lines. The local parser recognizes pipes, tees,
-                  elbows, valves, reducers, bushes, barbs and adapters. Assign branches during
-                  review.
+                  elbows, valves, manifolds, reducers, tank walls, bushes, barbs and adapters.
+                  Assign branches during review.
                 </p>
               </>
             )}
@@ -294,19 +350,31 @@ export default function DiagramImporter({
             {tab !== 2 && (
               <p className="hint">
                 {endpoint
-                  ? 'Live parsing sends only the notes or displayed image to ' + endpoint + '.'
-                  : 'Live parsing is unavailable until a backend is configured.'}
+                  ? 'Send for live parsing shares only your notes or the displayed page with ' +
+                    endpoint +
+                    ' and its external AI provider. Only send content you have permission to share.'
+                  : 'No live parser is configured. Use manual tracing, the sample or local text notes.'}
               </p>
             )}
           </>
         ) : (
           <>
             {tab === 0 && image && (
-              <details className="reference">
+              <details className="reference" open={origin.startsWith('Manual')}>
                 <summary>View selected reference · page {page}</summary>
                 <img src={image} alt="Selected page" />
               </details>
             )}
+            {!existing && plan.moduleId && knownIds.includes(plan.moduleId) && (
+              <p className="warning">
+                This module ID already exists. Generating will create a separate copy.
+              </p>
+            )}
+            {plan.questions?.map((q, i) => (
+              <p key={i} className="warning">
+                Review question · {q}
+              </p>
+            ))}
             <div className="name-row">
               <label>
                 Assembly title
@@ -329,11 +397,48 @@ export default function DiagramImporter({
             </div>
             <p className="hint">
               Each part receives flow at its inlet. Choose the upstream part and outlet. Use mm or ″
-              for sizes.
+              for sizes. Choose Unknown if a dimension cannot be verified. Reordering changes guide
+              order and keeps port connections.
             </p>
+            {plan.sourceRuns !== undefined && (
+              <p className="hint">Source runs · {plan.sourceRuns}</p>
+            )}
+            <details className="connection-map" open>
+              <summary>Connections · {plan.rows.filter((r) => r.parent).length} links</summary>
+              <div>
+                {plan.rows.map((r, i) => {
+                  const upstream = plan.rows.findIndex((p) => p.id === r.parent)
+                  return (
+                    <span key={r.id}>
+                      <b>
+                        {r.parent ? (upstream < 0 ? '?' : upstream + 1) + ' · ' + r.via : 'Supply'}
+                      </b>
+                      <ArrowRight size={13} />
+                      {i + 1} · in
+                    </span>
+                  )
+                })}
+              </div>
+            </details>
             {plan.rows.map((r, i) => (
               <div className="edit-row" key={r.id}>
-                <b>{i + 1}</b>
+                <div className="row-order">
+                  <button
+                    aria-label={'Move part ' + (i + 1) + ' up'}
+                    disabled={i === 0}
+                    onClick={() => move(i, -1)}
+                  >
+                    <ChevronUp size={15} />
+                  </button>
+                  <b>{i + 1}</b>
+                  <button
+                    aria-label={'Move part ' + (i + 1) + ' down'}
+                    disabled={i === plan.rows.length - 1}
+                    onClick={() => move(i, 1)}
+                  >
+                    <ChevronDown size={15} />
+                  </button>
+                </div>
                 <label>
                   Name
                   <input
@@ -364,7 +469,15 @@ export default function DiagramImporter({
                   </select>
                 </label>
                 <label>
-                  Size
+                  <span className="size-title">
+                    Size{' '}
+                    <button
+                      type="button"
+                      onClick={() => change(r.id, { size: r.size === 'Unknown' ? '' : 'Unknown' })}
+                    >
+                      {r.size === 'Unknown' ? 'Enter size' : 'Unknown'}
+                    </button>
+                  </span>
                   <input
                     aria-label={'Part ' + (i + 1) + ' size'}
                     className={!r.size ? 'missing' : ''}
@@ -373,6 +486,7 @@ export default function DiagramImporter({
                     value={r.size}
                     onChange={(e) => change(r.id, { size: e.target.value })}
                   />
+                  {r.rawSize && <small className="source-size">Source · {r.rawSize}</small>}
                 </label>
                 <label>
                   Connect from
@@ -468,6 +582,11 @@ export default function DiagramImporter({
         ) : (
           tab !== 2 && (
             <div className="flex flex-wrap justify-end gap-2">
+              {tab === 0 && (
+                <button className="secondary" disabled={pending} onClick={manual}>
+                  Trace manually
+                </button>
+              )}
               {endpoint && (
                 <button
                   className="secondary"
