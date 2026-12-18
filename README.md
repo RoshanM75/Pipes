@@ -4,9 +4,30 @@
 
 Inspect seven irrigation assemblies, follow their fitting guides and trace water through each connection. The viewer starts on the four-way manifold. Open **Browse all** in the sidebar to change modules. Each module shows one representative assembly. The sidebar and inspection cards show how many runs the project requires.
 
-The header keeps **System View** and **Import** available even with the sidebar closed. In **System View**, add the current module to an empty route, estimate purchases or compare hydraulic scenarios. Opening the view leaves your project unchanged. **Import** opens the diagram, text and JSON options.
+The header keeps **Projects**, **System View** and **Import** available even with the sidebar closed. In **System View**, add the current module to an empty route, estimate purchases or compare hydraulic scenarios. Opening the view leaves your project unchanged. **Import** opens the diagram, text and JSON options.
 
 [Desktop preview](docs/planner-desktop.webp) · [Phone preview](docs/planner-phone.webp)
+
+[Site layout preview](docs/s2s-layout.webp) · [Elbow cutaway preview](docs/female-elbow.webp)
+
+## Plan and document a project
+
+1. Open **Projects**. Create a blank job, choose **Use S2S example**, or copy the active installed system. **Duplicate** copies all layouts and records. Choose **Overview** to rename a project, add dates, notes and references, or find open checks. Archive keeps the saved data. Existing systems in `pipes.projects.v1` open with an empty local site plan. A failed read leaves the original storage untouched.
+2. Open **Site Layout** and choose an alternative. Review the preview before choosing **Set active layout**. Drag empty space to pan. Use the zoom buttons and **Fit to site**. Choose a drawing tool, tap points, and select **Finish drawing** for routes and polygons. Select a feature to edit its properties or drag a handle. Snapping joins endpoints. Use **Junction** at a crossing to connect routes explicitly. Splitting a measured run requires confirmation and a fresh length for each new segment.
+3. Use **Layers & source** to show the overlay and reference independently. Attach a local PDF or image on the overview to use it here. Under **Scale & survey controls**, mark two trusted points and record the distance and source. A verified first coordinate and true bearing enable an approximate small-site geographic transform. Without those controls, positions are local. Changing a layer or its alignment leaves physical lengths intact.
+4. Select a route, link a compatible installed pipe or enter a size, and **Accept length**. The accepted length appears in System View and purchasing. A marker stays map-only until linked. In **Calculations → Hydraulics**, select a destination, check valve and zone mappings, enter the measured inputs and save a scenario. The calculator follows one upstream path and uses the existing installed module path. Enter a combined flow and supply head appropriate to that case. Emitter and equipment notes document assumptions. Other outlets have no modeled demand. A user-verified saved case can be compared with a historical worksheet case.
+5. Under **Materials & Stock**, review quantities and prices, confirm matching stock and enter quote dates. The original purchase tool shows gross installed costs. The project estimate applies usable stock once per catalog item. Review similar entries before combining them. **Reports** prints the project pack and exports the schedule, estimate or a versioned job backup. Choose cases for print under **Calculations**. Restoring a backup creates a separate project. Reference uploads are held in IndexedDB and must be reattached by filename after restore. The data depends on this browser and site origin.
+6. Select a fitting in the catalog, expand **Part Breakdown** for an installed assembly, or select a fitting marker on the map. Scrub **Separation**, choose a numbered callout, or step through the list. Use **Cutaway** to see internal surfaces. **Escape** returns to the selection. The existing assembly explode and manifold breakdown controls remain independent.
+
+### S2S evidence and limits
+
+| Supplied file | Seeded data | Review required |
+| --- | --- | --- |
+| s2s layout (1).pdf, pp. 1–4 | Four alternatives, approximate traces and valve symbols, S1–S10, the proposed tank connection and both split mains | Verify routing, scale, connection points and counts. S4 prints 106 where the expression gives 79. The later plans refer to the series estimate of about 900 m of LDPE. |
+| Reference Excel.xlsx - Sheet1(1).pdf, pp. 1–2 | Five historical cases with printed row values and totals | Confirm the Q unit, Case 5 subtotal label and length mismatch, assumptions and the mapping from A–D to actual valve states. The printed numbers are reference data only. |
+| S2S Stock Count(1).pdf, pp. 1–10 | 28 undated stock rows with page thumbnails | Confirm current stock, exact sizes and whether the two nine-count elbow records overlap. No source row is usable by default. |
+
+The bundled page images are compressed copies of the supplied evidence. Source estimates, movements, threads and internal pieces are illustrative until verified. External adapter and elbow identifications use stock pages 6–8 and 10. The sequence is an inspection aid. Manufacturer documentation and field measurements are still needed.
 
 ## Run locally
 
@@ -107,6 +128,7 @@ Unit tests cover the catalog variants, alignment, flow, invalid imports, round t
 ```sh
 npx playwright install chromium
 npm run test:browser
+npm run test:projects
 ```
 
 The browser checks build the app, serve it at `/Pipes/`, exercise the 3D manifold, test the catalog and diagram fallback, and verify installation, pricing, hydraulic scenarios, custom 3D inspection, mobile review, PDF selection, persistence, duplicate handling and re-import. Live request tests use local fixtures.
@@ -115,7 +137,7 @@ Pages serves the root of `main`. After changing the app, run `npm run build:page
 
 ## Scope
 
-The meshes, thumbnails and interface are original procedural work. Reference photographs, the source PDF, the sketch and third-party product models are excluded. The build includes dependency notices and license files. Keep them with the distribution.
+The meshes, thumbnails and interface are original procedural work. The S2S example includes page renders of the supplied project documents. Original PDFs, the valve sketch and external product models are excluded. The build includes dependency notices and license files. Keep them with the distribution.
 
 Dimensions beyond the supplied nominal sizes, valve internals and flow paths are illustrative. Exploded views trace the intended route across gaps. The 3D flow animation illustrates open paths independently of the numerical route scenarios. No product-specific installation instructions have been verified.
 

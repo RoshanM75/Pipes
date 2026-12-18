@@ -10,6 +10,7 @@ const browser = await chromium.launch({
 })
 try {
   const page = await browser.newPage({ viewport: { width: 1152, height: 760 } })
+  page.setDefaultTimeout(60000)
   const errors = []
   page.on('pageerror', (e) => {
     errors.push(e.message)
@@ -154,15 +155,31 @@ try {
     assert.equal(await page.locator('main .card h3').innerText(), step.title)
     await click('Close card')
   }
+  console.log('Four fitting picks and three hotspots passed')
+
+  // Give the guide its own clock. A slow software renderer can take longer
+  // than one slide between input events, even when the test clicks immediately.
+  await page.clock.install()
+  await page.reload()
+  await verifyLayout(0)
   await click('Guide')
-  await click('Play')
-  await click('Pause')
-  await click('Play')
-  await page.locator('main .card h3').filter({ hasText: 'Manifold valve' }).waitFor()
+  const playback = (name) => page.getByRole('button', { name, exact: true }).press('Enter')
+  const title = page.locator('main .card h3')
+  await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 60000))
+  await playback('Play')
+  await playback('Pause')
+  await page.clock.fastForward(6600)
+  assert.equal(await title.innerText(), 'Poly MTA')
+  await playback('Play')
+  await page.clock.fastForward(6600)
+  await title.filter({ hasText: 'Manifold valve' }).waitFor()
+  await playback('Pause')
+  await page.clock.resume()
+  assert.equal(await title.innerText(), 'Manifold valve')
   await click('Next step')
   assert.equal(await page.locator('main .card h3').innerText(), 'Poly FTA ×4')
   await click('Finish')
-  console.log('Four fitting picks, three hotspots and guide playback passed')
+  console.log('Guide playback, pause and manual steps passed')
 
   await click('Dark slate')
   await page.setViewportSize({ width: 390, height: 844 })

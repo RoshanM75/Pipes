@@ -1,5 +1,6 @@
+import { Breakdown } from './Breakdown'
 import { useRef, useState, useEffect, useImperativeHandle, type Ref } from 'react'
-import { ArrowRight, Check, Plus, X, Trash2, Network, FileUp } from 'lucide-react'
+import { ArrowRight, Check, Plus, X, Trash2, Network, FileUp, FolderOpen } from 'lucide-react'
 import { useAssembly } from './AssemblyContext'
 import { type Plan } from './catalog'
 import type { Valves } from './pipelineData'
@@ -10,19 +11,19 @@ import {
   ends,
   resolve,
   estimate,
-  analyze,
   route,
   isPipe,
   type Installed,
-  type Projects,
   type Selection,
   type Inputs,
   projectKey,
-  readProjects,
-  freshProject,
   numeric,
 } from './system'
 import './system.css'
+import { path } from './routing'
+import { active, line, loadBook, newWork, live, type Book, type Work } from './workspace'
+import { Projects } from './Projects'
+import { Capture } from './Records'
 
 function Input({
   label,
@@ -138,7 +139,7 @@ function Instance({ item, update }: { item: Installed; update: (item: Installed)
 }
 function start() {
   try {
-    return readProjects(localStorage.getItem(projectKey))
+    return loadBook(localStorage.getItem(projectKey))
   } catch {
     return null
   }
@@ -161,6 +162,18 @@ export function SystemView({
 }) {
   const { pipeline } = useAssembly()
   const [book, setBook] = useState(start)
+  const disk = useRef<string | null | undefined>(undefined)
+  if (disk.current === undefined && book)
+    try {
+      disk.current = localStorage.getItem(projectKey)
+    } catch {}
+  const [workspace, setWorkspace] = useState(-1)
+  const [target, focus] = useState({ id: '', tab: 0 })
+  function locate(tab: number, id = '') {
+    dialog.current?.close()
+    focus({ id, tab })
+    setWorkspace(tab)
+  }
   const [problem, setProblem] = useState('')
   const [selected, setSelected] = useState('')
   const [tab, show] = useState(0)
@@ -169,16 +182,24 @@ export function SystemView({
   const items = project?.items ?? []
   const item = items.find((i) => i.id === selected) ?? items.at(-1)
   const costs = estimate(items)
-  function store(next: Projects) {
+  function store(next: Book) {
     try {
-      localStorage.setItem(projectKey, JSON.stringify(next))
+      if (localStorage.getItem(projectKey) !== disk.current) {
+        setProblem('Changes in another tab. Reload before editing.')
+        return false
+      }
+      const text = JSON.stringify(next)
+      localStorage.setItem(projectKey, text)
+      disk.current = text
       setBook(next)
       setProblem('')
+      return true
     } catch {
       setProblem('Could not save. Check browser storage space.')
+      return false
     }
   }
-  function change(patch: Partial<NonNullable<typeof project>>) {
+  function change(patch: Partial<Work>) {
     if (project && book)
       store({
         ...book,
@@ -186,11 +207,33 @@ export function SystemView({
       })
   }
   function update(newItem: Installed) {
-    change({ items: items.map((i) => (i.id === newItem.id ? newItem : i)) })
+    if (!project) return
+    const old = items.find((i) => i.id === newItem.id)
+    const l = active(project)
+    const features = l.features.map((f) =>
+      f.instance === newItem.id &&
+      line(f) &&
+      old?.inputs[f.part]?.length !== newItem.inputs[f.part]?.length
+        ? { ...f, lengthSource: 'System input' }
+        : f,
+    )
+    const changed = features.some((f, i) => f !== l.features[i])
+    change({
+      items: items.map((i) => (i.id === newItem.id ? newItem : i)),
+      job: changed
+        ? {
+            ...project.job,
+            layouts: project.job.layouts.map((x) =>
+              x === l ? { ...l, features, rev: l.rev + 1 } : x,
+            ),
+          }
+        : project.job,
+    })
   }
-  function open() {
+  function open(mode = 0, id = '') {
     pause()
-    show(0)
+    setSelected(id)
+    show(mode)
     dialog.current?.showModal()
   }
   function add() {
@@ -209,7 +252,21 @@ export function SystemView({
   return (
     <>
       <nav className="planner-nav" aria-label="Irrigation planner">
-        <button aria-label="System View" aria-haspopup="dialog" onClick={open}>
+        <button
+          aria-label="Projects"
+          aria-haspopup="dialog"
+          onClick={() => {
+            pause()
+            if (book) locate(0)
+            else open()
+          }}
+        >
+          <FolderOpen size={19} />
+          <span>
+            Projects<small>Site plans &amp; reports</small>
+          </span>
+        </button>
+        <button aria-label="System View" aria-haspopup="dialog" onClick={() => open()}>
           <Network size={19} />
           <span>
             System View<small>Costs &amp; hydraulics</small>
@@ -222,6 +279,16 @@ export function SystemView({
           </span>
         </button>
       </nav>
+      {book && workspace >= 0 && (
+        <Projects
+          target={target}
+          initial={workspace}
+          book={book}
+          store={store}
+          system={open}
+          close={() => setWorkspace(-1)}
+        />
+      )}
       <dialog ref={dialog} className="importer system" aria-label="System View">
         <div className="import-head flex items-center gap-2">
           <div>
@@ -254,11 +321,13 @@ export function SystemView({
                   value={book.active}
                   onChange={(e) => store({ ...book, active: e.target.value })}
                 >
-                  {book.projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name || 'Project'}
-                    </option>
-                  ))}
+                  {book.projects
+                    .filter((p) => !p.job.archived)
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name || 'Project'}
+                      </option>
+                    ))}
                 </select>
               </label>
               <label>
@@ -272,13 +341,26 @@ export function SystemView({
               <button
                 className="secondary"
                 onClick={() => {
-                  const p = freshProject('System ' + (book.projects.length + 1))
+                  const p = newWork('System ' + (book.projects.length + 1))
                   store({ ...book, active: p.id, projects: [...book.projects, p] })
                   show(0)
                 }}
               >
                 <Plus size={14} />
                 New project
+              </button>
+            </div>
+            <div className="job-row system-link">
+              <span>
+                {active(project).name} · R{active(project).rev}
+              </span>
+              <button
+                className="link-button"
+                onClick={() => {
+                  locate(tab === 1 ? 4 : tab === 2 ? 3 : 2)
+                }}
+              >
+                {['Site Layout', 'Materials & Stock', 'Calculations'][tab]} ↗
               </button>
             </div>
             <div className="modes">
@@ -343,7 +425,36 @@ export function SystemView({
                           <strong>{resolve(item).title}</strong>
                           <button
                             className="link-button"
-                            onClick={() => change({ items: items.filter((i) => i !== item) })}
+                            onClick={() => {
+                              const current = active(project)
+                              change({
+                                ...project,
+                                items: items.filter((i) => i !== item),
+                                job: {
+                                  ...project.job,
+                                  layouts: project.job.layouts.map((l) =>
+                                    l !== current
+                                      ? l
+                                      : {
+                                          ...l,
+                                          rev: l.rev + 1,
+                                          features: l.features.map((f) =>
+                                            f.instance !== item.id
+                                              ? f
+                                              : {
+                                                  ...f,
+                                                  instance: '',
+                                                  part: '',
+                                                  gate: '',
+                                                  confirmed: false,
+                                                  lengthSource: '',
+                                                },
+                                          ),
+                                        },
+                                  ),
+                                },
+                              })
+                            }}
                           >
                             <Trash2 size={14} />
                             Remove instance
@@ -354,6 +465,29 @@ export function SystemView({
                             .parts.map((p) => p.name + ' ' + p.size)
                             .join(' · ')}
                         </p>
+                        {active(project)
+                          .features.filter((f) => f.instance === item.id)
+                          .map((f) => (
+                            <button
+                              className="secondary"
+                              key={f.id}
+                              onClick={() => locate(2, f.id)}
+                            >
+                              Locate {f.name} on map
+                            </button>
+                          ))}
+                        <details className="inspect-installed">
+                          <summary>Part Breakdown</summary>
+                          <div className="job-row">
+                            {resolve(item).parts.map((part) => (
+                              <Breakdown
+                                key={part.id}
+                                part={part}
+                                label={part.name + ' · ' + part.id}
+                              />
+                            ))}
+                          </div>
+                        </details>
                         <Instance key={item.id} item={item} update={update} />
                       </div>
                     )}
@@ -388,7 +522,7 @@ export function SystemView({
                     </p>
                     <div className="scenario-pair">
                       {project.scenarios.map((s, i) => {
-                        const result = analyze(items, s)
+                        const result = live(project, s)
                         return (
                           <section key={i} aria-label={'Scenario ' + (i ? 'B' : 'A')}>
                             <strong>Scenario {i ? 'B' : 'A'}</strong>
@@ -409,6 +543,129 @@ export function SystemView({
                                 />
                               ))}
                             </div>
+                            {active(project).features.some((f) => line(f) && f.instance) && (
+                              <>
+                                <label>
+                                  Mapped destination
+                                  <select
+                                    value={s.destination ?? ''}
+                                    onChange={(e) =>
+                                      change({
+                                        scenarios: project.scenarios.map((v, k) =>
+                                          i === k ? { ...s, destination: e.target.value } : v,
+                                        ),
+                                      })
+                                    }
+                                  >
+                                    <option value="">Automatic for one segment</option>
+                                    {active(project)
+                                      .features.filter((f) => line(f) && f.instance)
+                                      .map((f) => (
+                                        <option value={f.id} key={f.id}>
+                                          {f.name}
+                                        </option>
+                                      ))}
+                                  </select>
+                                </label>
+                                <p className="hint">
+                                  One upstream path through accepted segments. Check endpoints and
+                                  include any other installed modules in order.
+                                </p>
+                                {path(project, s).rise !== undefined && (
+                                  <button
+                                    className="secondary"
+                                    onClick={() =>
+                                      change({
+                                        scenarios: project.scenarios.map((v, k) =>
+                                          i === k
+                                            ? { ...s, rise: String(path(project, s).rise) }
+                                            : v,
+                                        ),
+                                      })
+                                    }
+                                  >
+                                    Use mapped rise · {path(project, s).rise} m
+                                  </button>
+                                )}
+                              </>
+                            )}
+                            <details>
+                              <summary>Scenario assumptions</summary>
+                              {(['name', 'zone', 'emitters', 'equipment'] as const).map(
+                                (key, n) => (
+                                  <label key={key}>
+                                    {
+                                      [
+                                        'Scenario name',
+                                        'Zone',
+                                        'Emitter count and discharge',
+                                        'Pump and equipment assumptions',
+                                      ][n]
+                                    }
+                                    <input
+                                      value={s[key] ?? ''}
+                                      onChange={(e) =>
+                                        change({
+                                          scenarios: project.scenarios.map((v, k) =>
+                                            i === k ? { ...s, [key]: e.target.value } : v,
+                                          ),
+                                        })
+                                      }
+                                    />
+                                  </label>
+                                ),
+                              )}
+                            </details>
+                            {items.some((item) => Object.keys(item.valves).length > 0) && (
+                              <details>
+                                <summary>Scenario valve settings</summary>
+                                <p className="hint">
+                                  Defaults to the installed valves. Overrides affect only this
+                                  scenario.
+                                </p>
+                                {items.map((item, n) =>
+                                  Object.entries(item.valves).map(([key, defaultState]) => (
+                                    <label className="field-check" key={item.id + key}>
+                                      <input
+                                        type="checkbox"
+                                        checked={s.gates?.[item.id]?.[key] ?? defaultState}
+                                        onChange={(e) =>
+                                          change({
+                                            scenarios: project.scenarios.map((v, k) =>
+                                              k !== i
+                                                ? v
+                                                : {
+                                                    ...s,
+                                                    gates: {
+                                                      ...s.gates,
+                                                      [item.id]: {
+                                                        ...s.gates?.[item.id],
+                                                        [key]: e.target.checked,
+                                                      },
+                                                    },
+                                                  },
+                                            ),
+                                          })
+                                        }
+                                      />
+                                      {n + 1}. {key} open
+                                    </label>
+                                  )),
+                                )}
+                                <button
+                                  className="text-link"
+                                  onClick={() =>
+                                    change({
+                                      scenarios: project.scenarios.map((v, k) =>
+                                        k !== i ? v : { ...s, gates: undefined },
+                                      ),
+                                    })
+                                  }
+                                >
+                                  Use installed states
+                                </button>
+                              </details>
+                            )}
                             {result.missing.length ? (
                               <details>
                                 <summary>Needs input · {result.missing.length}</summary>
@@ -422,6 +679,7 @@ export function SystemView({
                                 {result.remaining!.toFixed(3)} m
                               </div>
                             )}
+                            <Capture p={project} save={change} kind={i} />
                           </section>
                         )
                       })}
