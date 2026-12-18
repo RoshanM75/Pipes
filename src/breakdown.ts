@@ -51,6 +51,8 @@ export function mappedPart(f: Feature) {
   const meshes: Partial<Record<Feature['kind'], Shape>> = {
     'Female elbow': 'elbow',
     'Female tee': 'tee',
+    'HDPE elbow': 'elbow',
+    'Reducing socket': 'reducer',
     Adapter: 'fta',
     'HDPE main': 'pipe',
     'HDPE submain': 'pipe',

@@ -1,6 +1,18 @@
+import { PlanOverview } from './PlanOverview'
+import { pilotProject } from './pilot'
 import { Breakdown } from './Breakdown'
 import { useRef, useState, useEffect, useImperativeHandle, type Ref } from 'react'
-import { ArrowRight, Check, Plus, X, Trash2, Network, FileUp, FolderOpen } from 'lucide-react'
+import {
+  ArrowRight,
+  Check,
+  Plus,
+  X,
+  Trash2,
+  Network,
+  FileUp,
+  FolderOpen,
+  Map as PlanIcon,
+} from 'lucide-react'
 import { useAssembly } from './AssemblyContext'
 import { type Plan } from './catalog'
 import type { Valves } from './pipelineData'
@@ -167,6 +179,7 @@ export function SystemView({
     try {
       disk.current = localStorage.getItem(projectKey)
     } catch {}
+  const [overview, setOverview] = useState(false)
   const [workspace, setWorkspace] = useState(-1)
   const [target, focus] = useState({ id: '', tab: 0 })
   function locate(tab: number, id = '') {
@@ -253,6 +266,19 @@ export function SystemView({
     <>
       <nav className="planner-nav" aria-label="Irrigation planner">
         <button
+          aria-label="Plan Overview"
+          aria-haspopup="dialog"
+          onClick={() => {
+            pause()
+            setOverview(true)
+          }}
+        >
+          <PlanIcon size={19} />
+          <span>
+            Plan Overview<small>Tanks &amp; field network</small>
+          </span>
+        </button>
+        <button
           aria-label="Projects"
           aria-haspopup="dialog"
           onClick={() => {
@@ -279,6 +305,29 @@ export function SystemView({
           </span>
         </button>
       </nav>
+      {overview && (
+        <PlanOverview
+          project={project}
+          error={problem}
+          close={() => setOverview(false)}
+          system={() => {
+            setOverview(false)
+            open()
+          }}
+          edit={(id) => {
+            setOverview(false)
+            locate(2, id)
+          }}
+          create={(id) => {
+            if (!book) return
+            const copy = pilotProject()
+            if (store({ ...book, active: copy.id, projects: [...book.projects, copy] })) {
+              setOverview(false)
+              locate(2, id)
+            }
+          }}
+        />
+      )}
       {book && workspace >= 0 && (
         <Projects
           target={target}
