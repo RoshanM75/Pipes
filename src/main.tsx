@@ -54,7 +54,7 @@ import { presets, type View } from './Camera'
 import { pieceNames } from './models'
 import { Brand, ManifoldIcon, Thumbnail } from './Artwork'
 import './style.css'
-import { SystemControls } from './SystemView'
+import { SystemView, type SystemActions } from './SystemView'
 import { gatesFor, type Selection } from './system'
 
 function hasWebGL2() {
@@ -271,7 +271,7 @@ function Variants({ controls }: { controls: Controls }) {
 
 function Sidebar({
   controls,
-  pause,
+  installModule,
   valves,
   toggle,
   inspect,
@@ -280,7 +280,7 @@ function Sidebar({
   help,
 }: {
   controls: Controls
-  pause: () => void
+  installModule: () => void
   valves: Valves
   toggle: (id: string) => void
   inspect: (id: string) => void
@@ -297,12 +297,9 @@ function Sidebar({
   return (
     <aside>
       <ModuleList controls={controls} home={home} />
-      <SystemControls
-        current={controls.current}
-        custom={controls.saved[controls.current.index - count]}
-        valves={valves}
-        pause={pause}
-      />
+      <button className="install-module" onClick={installModule} aria-haspopup="dialog">
+        <Plus size={16} /> Add to system
+      </button>
       <section>
         <h2>Components</h2>
         {componentRows.map((ids) => {
@@ -416,6 +413,7 @@ function App({ controls }: { controls: Controls }) {
   const [view, setView] = useState<View>({ name: presets[0], serial: 0 })
   const [free, setFree] = useState(false)
   const [views, setViews] = useState(false)
+  const system = useRef<SystemActions>(null)
   const help = useRef<HTMLDialogElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   const part = selected ? partsById[selected] : null
@@ -463,6 +461,10 @@ function App({ controls }: { controls: Controls }) {
   }
   function toggle(id: string) {
     setValves((old) => ({ ...old, [id]: !old[id] }))
+  }
+  function upload(edit = false) {
+    setPlaying(false)
+    controls.upload(edit)
   }
   function showHelp() {
     setPlaying(false)
@@ -543,7 +545,15 @@ function App({ controls }: { controls: Controls }) {
           </span>
           <Variants controls={controls} />
         </div>
-        <div className="actions ml-auto flex items-center">
+        <SystemView
+          ref={system}
+          current={controls.current}
+          custom={controls.saved[controls.current.index - count]}
+          valves={valves}
+          pause={() => setPlaying(false)}
+          onImport={() => upload()}
+        />
+        <div className="actions flex items-center">
           <div className="theme flex">
             <button
               className="icon"
@@ -592,14 +602,8 @@ function App({ controls }: { controls: Controls }) {
         )}
         {side && (
           <Sidebar
-            pause={() => setPlaying(false)}
-            controls={{
-              ...controls,
-              upload: (edit) => {
-                setPlaying(false)
-                controls.upload(edit)
-              },
-            }}
+            installModule={() => system.current?.add()}
+            controls={{ ...controls, upload }}
             {...{ valves, toggle, selected, inspect }}
             help={showHelp}
             home={() => {
@@ -921,6 +925,10 @@ function App({ controls }: { controls: Controls }) {
             : 'WebGL 2 is unavailable. The interactive 2D diagram supports zoom, part selection, valve controls and the guide.'}{' '}
           Select a part in the viewer or sidebar to inspect it. The numbered markers open guide
           steps.
+        </p>
+        <p>
+          Open System View to manage a route, estimate purchases and compare hydraulics. Choose
+          Import to work from a photo, PDF, notes or a saved assembly.
         </p>
         <p>
           Choose Water flow to see direction. Use the switches on assemblies with valves. Choose

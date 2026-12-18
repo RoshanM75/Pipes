@@ -1,9 +1,3 @@
-.system-buttons {
-  padding: 0 14px 8px;
-}
-.system-buttons button {
-  white-space: nowrap;
-}
 .system.importer {
   width: min(850px, 96vw);
   font-size: 13px;
@@ -187,7 +181,39 @@
   .system .route-strip {
     gap: 5px;
   }
-  .system-buttons button {
-    font-size: 11px;
+}
+.empty-route {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--sub);
+}
+.empty-route > svg {
+  color: var(--primary);
+}
+.empty-route p {
+  color: var(--soft);
+  font-size: 12px;
+  line-height: 1.55;
+  margin-top: 4px;
+}
+.empty-route .primary {
+  max-width: 44%;
+  flex-shrink: 0;
+  overflow-wrap: anywhere;
+  min-height: 40px;
+}
+@media (max-width: 680px) {
+  .empty-route {
+    flex-direction: column;
+    text-align: center;
+    gap: 10px;
+  }
+  .empty-route .primary {
+    width: 100%;
+    max-width: none;
   }
 }

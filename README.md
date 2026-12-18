@@ -4,6 +4,10 @@
 
 Inspect seven irrigation assemblies, follow their fitting guides and trace water through each connection. The viewer starts on the four-way manifold. Open **Browse all** in the sidebar to change modules. Each module shows one representative assembly. The sidebar and inspection cards show how many runs the project requires.
 
+The header keeps **System View** and **Import** available even with the sidebar closed. In **System View**, add the current module to an empty route, estimate purchases or compare hydraulic scenarios. Opening the view leaves your project unchanged. **Import** opens the diagram, text and JSON options.
+
+[Desktop preview](docs/planner-desktop.webp) · [Phone preview](docs/planner-phone.webp)
+
 ## Run locally
 
 Use Node.js 22.13+ or 24 LTS, npm and a modern browser. Run these commands in the repository root.
@@ -50,7 +54,7 @@ Projects remain in this browser under `pipes.projects.v1`. Installing a custom a
 
 ## Import and save an assembly
 
-1. Choose **+ Upload Piping Diagram**. Preview a JPEG, PNG, WebP or PDF up to 25 MB. Select a page for a multipage PDF. **Review demo sample** always opens a fixed water-source example. It does not analyze the file. For your own drawing, choose **Trace manually** and keep the reference open while editing. **Clear file** removes the preview.
+1. Choose **Import** in the header or **+ Upload Piping Diagram** in the sidebar. Preview a JPEG, PNG, WebP or PDF up to 25 MB. Select a page for a multipage PDF. **Review demo sample** always opens a fixed water-source example. It does not analyze the file. For your own drawing, choose **Trace manually** and keep the reference open while editing. **Clear file** removes the preview.
 2. For local parsing, choose **Text notes** and **Use example**, or enter parts in flow order separated by arrows or new lines. Try `From 32 mm main → 32 × 25 reducing tee → ball valve → 25 mm pipe.`
 3. Review the title, number of runs, names, shapes, sizes and upstream ports. Fill in missing dimensions from a verified source. For the example, set the valve’s upstream port to the tee’s **branch** and check the valve size. Select **Unknown** when no verified size exists. The drawing uses representative geometry and retains a fitment warning. Bare numbers in notes default to mm and prompt a fitment check. Prefix notes with `Runs: 12;` to preserve an explicit source quantity.
 4. Use the arrows to change guide order without rewiring ports. Add or remove parts as needed. Check the numbered connection map and assign the upstream port for each inlet. Each custom assembly uses 2–24 parts in a connected tree with one inlet. The editor rejects loops, duplicated ports and unreviewed blank sizes. Review the fitment warnings, tick the confirmation box and choose **Generate assembly**. Any edit clears confirmation.

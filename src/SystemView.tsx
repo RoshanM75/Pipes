@@ -1,5 +1,6 @@
-import { useRef, useState, useEffect } from 'react'
-import { ArrowRight, Check, Plus, X, Trash2, Network } from 'lucide-react'
+import { useRef, useState, useEffect, useImperativeHandle, type Ref } from 'react'
+import { ArrowRight, Check, Plus, X, Trash2, Network, FileUp } from 'lucide-react'
+import { useAssembly } from './AssemblyContext'
 import { type Plan } from './catalog'
 import type { Valves } from './pipelineData'
 import {
@@ -142,17 +143,23 @@ function start() {
     return null
   }
 }
-export function SystemControls({
+export type SystemActions = { add: () => void }
+export function SystemView({
+  ref,
   current,
   custom,
   valves,
   pause,
+  onImport,
 }: {
+  ref: Ref<SystemActions>
   current: Selection
   custom?: Plan
   valves: Valves
   pause: () => void
+  onImport: () => void
 }) {
+  const { pipeline } = useAssembly()
   const [book, setBook] = useState(start)
   const [problem, setProblem] = useState('')
   const [selected, setSelected] = useState('')
@@ -181,32 +188,40 @@ export function SystemControls({
   function update(newItem: Installed) {
     change({ items: items.map((i) => (i.id === newItem.id ? newItem : i)) })
   }
-  function open(add = false) {
+  function open() {
     pause()
-    if (add && project) {
+    show(0)
+    dialog.current?.showModal()
+  }
+  function add() {
+    if (project) {
       const next = install(current, valves, custom)
       change({ items: [...items, next] })
       setSelected(next.id)
     }
-    show(0)
-    dialog.current?.showModal()
+    if (!dialog.current?.open) open()
   }
+  useImperativeHandle(ref, () => ({ add }))
   useEffect(() => {
     const node = dialog.current
     return () => node?.close()
   }, [])
   return (
     <>
-      <div className="custom-actions system-buttons">
-        <button onClick={() => open(true)}>
-          <Plus size={14} />
-          Add to system
+      <nav className="planner-nav" aria-label="Irrigation planner">
+        <button aria-label="System View" aria-haspopup="dialog" onClick={open}>
+          <Network size={19} />
+          <span>
+            System View<small>Costs &amp; hydraulics</small>
+          </span>
         </button>
-        <button onClick={() => open()}>
-          <Network size={14} />
-          System View
+        <button aria-label="Import" aria-haspopup="dialog" onClick={onImport}>
+          <FileUp size={19} />
+          <span>
+            Import<small>Image, PDF or notes</small>
+          </span>
         </button>
-      </div>
+      </nav>
       <dialog ref={dialog} className="importer system" aria-label="System View">
         <div className="import-head flex items-center gap-2">
           <div>
@@ -274,10 +289,33 @@ export function SystemControls({
               ))}
             </div>
             {!items.length ? (
-              <p className="hint">
-                Select a module in the catalog, then choose Add to system. Each click installs one
-                assembly.
-              </p>
+              <div className="empty-route">
+                <Network size={28} aria-hidden />
+                <div>
+                  <strong>
+                    {
+                      [
+                        'Start your route',
+                        'Estimate your first purchase',
+                        'Compare operating scenarios',
+                      ][tab]
+                    }
+                  </strong>
+                  <p>
+                    {
+                      [
+                        'Add the current module or choose another from the catalog. Each click installs one assembly.',
+                        'Add a module to enter pipe lengths and prices for its parts.',
+                        'Add a module to compare two flow rates and see which measurements you need.',
+                      ][tab]
+                    }
+                  </p>
+                </div>
+                <button className="primary" onClick={add}>
+                  <Plus size={16} />
+                  Add {pipeline.title}
+                </button>
+              </div>
             ) : (
               <>
                 {tab === 0 && (
