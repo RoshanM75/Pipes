@@ -6,10 +6,14 @@ import {Activity,History,References,Materials,Report} from './Records'
 import {binary,download} from './files'
 import {mapImage,layoutFile,stockFile,sheet} from './sources'
 import './projects.css'
+import {SitePlan} from './SitePlan'
+import {PlanMap} from './PlanMap'
 
 const sections=['Projects','Overview','Site Layout','Calculations','Materials & Stock','Reports']
 const icons=[FolderOpen,ClipboardList,Map,Calculator,Boxes,Files]
-export function Projects({book,store,system,close,initial=0}:{book:Book;store:(b:Book)=>boolean;system:(tab:number,id?:string)=>void;close:()=>void;initial?:number}){
+export function Projects({book,store,system,close,initial=0,target}:{target:{id:string;tab:number};book:Book;store:(b:Book)=>boolean;system:(tab:number,id?:string)=>void;close:()=>void;initial?:number}){
+ const [focus,pick]=useState('')
+ useLayoutEffect(()=>{pick(target.id);setTab(target.tab)},[target])
  const dialog=useRef<HTMLDialogElement>(null)
  const content=useRef<HTMLDivElement>(null)
  const [tab,setTab]=useState(initial),[name,setName]=useState(''),[message,tell]=useState('')
@@ -22,10 +26,10 @@ export function Projects({book,store,system,close,initial=0}:{book:Book;store:(b
  function save(next:Work){commit({...book,projects:book.projects.map(v=>v.id===next.id?next:v)})}
  function patch(values:Partial<Job>){save({...p,job:{...j,...values}})}
  function open(next:Work,add=false){
- if(commit({...book,active:next.id,projects:add?[...book.projects,next]:book.projects})){go(1);setName('')}
+ if(commit({...book,active:next.id,projects:add?[...book.projects,next]:book.projects})){pick('');go(1);setName('')}
  }
  const edit={p,save}
- const pending=issues(p)
+ const pending=tab===1?issues(p):[]
  async function attach(file:File){
  const ref={id:uid(),name:file.name}
  try{
@@ -85,12 +89,12 @@ export function Projects({book,store,system,close,initial=0}:{book:Book;store:(b
  {j.files.map(f=><button key={f.id} className="text-link" onClick={()=>binary(f).then(data=>download(f.name,data)).catch(e=>tell(String(e)))}>{f.missing?'Reattach · ':''}{f.name}</button>)}
  <details><summary>Open review items ({pending.length})</summary>{pending.map((v,i)=><p key={i}>{v}</p>)}</details></div></div>
  </>}
- {tab===2&&<section><h3>{l.name}</h3><p>Revision {l.rev}</p>{l.page>0&&<img src={mapImage(l.page)} alt={l.name}/>}</section>}
+ {tab===2&&<SitePlan {...edit} system={system} focus={focus} pick={pick}/>}
  {tab===3&&<>
  <div className="job-row"><h3>Calculations · {l.name} · R{l.rev}</h3><button className="primary" onClick={()=>system(2)}>Hydraulics</button><button className="secondary" onClick={()=>system(1)}>Purchase estimate</button></div>
  <Activity p={p}/><History {...edit}/><References {...edit}/></>}
  {tab===4&&<><button className="secondary" onClick={()=>system(1)}>Edit installed prices and lengths</button><Materials {...edit}/></>}
- {tab===5&&<Report {...edit}>{l.page>0&&<img src={mapImage(l.page)} alt={l.name}/>}</Report>}
+ {tab===5&&<Report {...edit}><PlanMap p={p} printing/></Report>}
  </div></dialog>
 }
 

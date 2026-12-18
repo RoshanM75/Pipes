@@ -19,7 +19,8 @@ import {
   numeric,
 } from './system'
 import './system.css'
-import {active,loadBook,newWork,live,type Book,type Work} from './workspace'
+import {path} from "./routing"
+import {active,line,loadBook,newWork,live,type Book,type Work} from './workspace'
 import {Projects} from './Projects'
 import {Capture} from './Records'
 
@@ -161,6 +162,12 @@ export function SystemView({
   const { pipeline } = useAssembly()
   const [book, setBook] = useState(start)
   const [workspace,setWorkspace]=useState(-1)
+  const [target,focus]=useState({id:'',tab:0})
+  function locate(tab:number,id=''){
+    dialog.current?.close()
+    focus({id,tab})
+    setWorkspace(tab)
+  }
   const [problem, setProblem] = useState('')
   const [selected, setSelected] = useState('')
   const [tab, show] = useState(0)
@@ -184,7 +191,7 @@ export function SystemView({
     if (project && book)
       store({
         ...book,
-        projects: book.projects.filter(p=>!p.job.archived).map((p) => (p === project ? { ...p, ...patch } : p)),
+        projects: book.projects.map((p) => (p === project ? { ...p, ...patch } : p)),
       })
   }
   function update(newItem: Installed) {
@@ -212,7 +219,7 @@ export function SystemView({
   return (
     <>
       <nav className="planner-nav" aria-label="Irrigation planner">
-        <button aria-label="Projects" aria-haspopup="dialog" onClick={()=>{pause();if(book)setWorkspace(0);else open()}}><FolderOpen size={19}/><span>Projects<small>Site plans &amp; reports</small></span></button>
+        <button aria-label="Projects" aria-haspopup="dialog" onClick={()=>{pause();if(book)locate(0);else open()}}><FolderOpen size={19}/><span>Projects<small>Site plans &amp; reports</small></span></button>
         <button aria-label="System View" aria-haspopup="dialog" onClick={()=>open()}>
           <Network size={19} />
           <span>
@@ -226,7 +233,7 @@ export function SystemView({
           </span>
         </button>
       </nav>
-      {book&&workspace>=0&&<Projects initial={workspace} book={book} store={store} system={open} close={()=>setWorkspace(-1)}/>}
+      {book&&workspace>=0&&<Projects target={target} initial={workspace} book={book} store={store} system={open} close={()=>setWorkspace(-1)}/>}
       <dialog ref={dialog} className="importer system" aria-label="System View">
         <div className="import-head flex items-center gap-2">
           <div>
@@ -287,7 +294,7 @@ export function SystemView({
               </button>
             </div>
             <div className="job-row system-link"><span>{active(project).name} · R{active(project).rev}</span>
-            <button className="link-button" onClick={()=>{dialog.current?.close();setWorkspace(tab===1?4:tab===2?3:2)}}>{['Site Layout','Materials & Stock','Calculations'][tab]} ↗</button></div>
+            <button className="link-button" onClick={()=>{locate(tab===1?4:tab===2?3:2)}}>{['Site Layout','Materials & Stock','Calculations'][tab]} ↗</button></div>
             <div className="modes">
               {['Installed route', 'Purchase estimate', 'Hydraulics'].map((t, i) => (
                 <button key={t} aria-pressed={i === tab} onClick={() => show(i)}>
@@ -350,7 +357,10 @@ export function SystemView({
                           <strong>{resolve(item).title}</strong>
                           <button
                             className="link-button"
-                            onClick={() => change({ items: items.filter((i) => i !== item) })}
+                            onClick={() => {
+ const current=active(project)
+ change({...project,items:items.filter(i=>i!==item),job:{...project.job,layouts:project.job.layouts.map(l=>l!==current?l:{...l,rev:l.rev+1,features:l.features.map(f=>f.instance!==item.id?f:{...f,instance:'',part:'',gate:'',confirmed:false,lengthSource:''})})}})
+ }}
                           >
                             <Trash2 size={14} />
                             Remove instance
@@ -361,6 +371,7 @@ export function SystemView({
                             .parts.map((p) => p.name + ' ' + p.size)
                             .join(' · ')}
                         </p>
+                        {active(project).features.filter(f=>f.instance===item.id).map(f=><button className="secondary" key={f.id} onClick={()=>locate(2,f.id)}>Locate {f.name} on map</button>)}
                         <Instance key={item.id} item={item} update={update} />
                       </div>
                     )}
@@ -416,6 +427,12 @@ export function SystemView({
                                 />
                               ))}
                             </div>
+                            {active(project).features.some(f=>line(f)&&f.instance)&&<>
+                            <label>Mapped destination<select value={s.destination??''} onChange={e=>change({scenarios:project.scenarios.map((v,k)=>i===k?{...s,destination:e.target.value}:v)})}>
+                            <option value="">Automatic for one segment</option>
+                            {active(project).features.filter(f=>line(f)&&f.instance).map(f=><option value={f.id} key={f.id}>{f.name}</option>)}</select></label>
+                            <p className="hint">One upstream path through accepted segments. Check endpoints and include any other installed modules in order.</p>
+                            {path(project,s).rise!==undefined&&<button className="secondary" onClick={()=>change({scenarios:project.scenarios.map((v,k)=>i===k?{...s,rise:String(path(project,s).rise)}:v)})}>Use mapped rise · {path(project,s).rise} m</button>}</>}
                             <details><summary>Scenario assumptions</summary>
                             {(['name','zone','emitters','equipment'] as const).map((key,n)=><label key={key}>{['Scenario name','Zone','Emitter count and discharge','Pump and equipment assumptions'][n]}<input value={s[key]??''} onChange={e=>change({scenarios:project.scenarios.map((v,k)=>i===k?{...s,[key]:e.target.value}:v)})}/></label>)}</details>
                             {result.missing.length ? (

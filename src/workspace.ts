@@ -1,3 +1,5 @@
+import {trace} from './traces.ts'
+import {path,warnings} from './routing.ts'
 import {analyze,estimate,freshProject,isPipe,numeric,readProjects,resolve,type Project,type Scenario} from './system.ts'
 import {catalog} from './catalog.ts'
 import {alternatives,concerns,stockFile,stockRows} from './sources.ts'
@@ -19,7 +21,7 @@ export type Layout={
  calibration?:{a:XY;b:XY;metres:number;source:string;geo?:{lat:number;lon:number;bearing:number}}
 }
 export function blankLayout(name='Site plan',page=0):Layout{
- return {id:uid(),name,rev:1,page,features:[],background:'',pdf:1,opacity:.75,dx:0,dy:0,scale:1,showSource:true,showOverlay:true,labels:true,hide:[]}
+ return {id:uid(),name,rev:1,page,features:page?trace(page):[],background:'',pdf:1,opacity:.75,dx:0,dy:0,scale:1,showSource:true,showOverlay:true,labels:true,hide:[]}
 }
 export const line=(f:Feature)=>tools.slice(2,5).includes(f.kind)
 export const area=(f:Feature)=>tools.slice(0,2).includes(f.kind)
@@ -112,12 +114,16 @@ export function issues(p:Work){
   const {instance,part,length}=linked(p,f)
   if(f.instance&&(!instance||!part))out.push(f.name+' · broken part link')
   if(line(f)&&!length)out.push(f.name+' · length pending')
-  if(f.origin==='Traced'&&f.status==='Planned')out.push(f.name+' · review trace')
+  if(f.origin==='Traced'&&f.status==='Planned'&&!line(f))out.push(f.name+' · review trace')
+ const flags=warnings(p,f);if(flags.length)out.push(f.name+' · '+flags.join(' · '))
  }
  return out
 }
 export function live(p:Work,s:Scenario){
- return analyze(p.items,s)
+ const route=path(p,s)
+ const h=analyze(route.items,s)
+ if(route.missing.length)return {missing:[...route.missing,...h.missing],loss:undefined,remaining:undefined}
+ return h
 }
 export function result(p:Work,kind:number,verified=false):Result{
  const l=active(p),purchase=kind===-1,s=p.scenarios[kind]
