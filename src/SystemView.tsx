@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect, useImperativeHandle, type Ref } from 'react'
-import { ArrowRight, Check, Plus, X, Trash2, Network, FileUp } from 'lucide-react'
+import { ArrowRight, Check, Plus, X, Trash2, Network, FileUp, FolderOpen } from 'lucide-react'
 import { useAssembly } from './AssemblyContext'
 import { type Plan } from './catalog'
 import type { Valves } from './pipelineData'
@@ -10,19 +10,18 @@ import {
   ends,
   resolve,
   estimate,
-  analyze,
   route,
   isPipe,
   type Installed,
-  type Projects,
   type Selection,
   type Inputs,
   projectKey,
-  readProjects,
-  freshProject,
   numeric,
 } from './system'
 import './system.css'
+import {active,loadBook,newWork,live,type Book,type Work} from './workspace'
+import {Projects} from './Projects'
+import {Capture} from './Records'
 
 function Input({
   label,
@@ -138,7 +137,7 @@ function Instance({ item, update }: { item: Installed; update: (item: Installed)
 }
 function start() {
   try {
-    return readProjects(localStorage.getItem(projectKey))
+    return loadBook(localStorage.getItem(projectKey))
   } catch {
     return null
   }
@@ -161,6 +160,7 @@ export function SystemView({
 }) {
   const { pipeline } = useAssembly()
   const [book, setBook] = useState(start)
+  const [workspace,setWorkspace]=useState(-1)
   const [problem, setProblem] = useState('')
   const [selected, setSelected] = useState('')
   const [tab, show] = useState(0)
@@ -169,28 +169,31 @@ export function SystemView({
   const items = project?.items ?? []
   const item = items.find((i) => i.id === selected) ?? items.at(-1)
   const costs = estimate(items)
-  function store(next: Projects) {
+  function store(next: Book) {
     try {
       localStorage.setItem(projectKey, JSON.stringify(next))
       setBook(next)
       setProblem('')
+      return true
     } catch {
       setProblem('Could not save. Check browser storage space.')
+      return false
     }
   }
-  function change(patch: Partial<NonNullable<typeof project>>) {
+  function change(patch: Partial<Work>) {
     if (project && book)
       store({
         ...book,
-        projects: book.projects.map((p) => (p === project ? { ...p, ...patch } : p)),
+        projects: book.projects.filter(p=>!p.job.archived).map((p) => (p === project ? { ...p, ...patch } : p)),
       })
   }
   function update(newItem: Installed) {
     change({ items: items.map((i) => (i.id === newItem.id ? newItem : i)) })
   }
-  function open() {
+  function open(mode=0,id='') {
     pause()
-    show(0)
+    setSelected(id)
+    show(mode)
     dialog.current?.showModal()
   }
   function add() {
@@ -209,7 +212,8 @@ export function SystemView({
   return (
     <>
       <nav className="planner-nav" aria-label="Irrigation planner">
-        <button aria-label="System View" aria-haspopup="dialog" onClick={open}>
+        <button aria-label="Projects" aria-haspopup="dialog" onClick={()=>{pause();if(book)setWorkspace(0);else open()}}><FolderOpen size={19}/><span>Projects<small>Site plans &amp; reports</small></span></button>
+        <button aria-label="System View" aria-haspopup="dialog" onClick={()=>open()}>
           <Network size={19} />
           <span>
             System View<small>Costs &amp; hydraulics</small>
@@ -222,6 +226,7 @@ export function SystemView({
           </span>
         </button>
       </nav>
+      {book&&workspace>=0&&<Projects initial={workspace} book={book} store={store} system={open} close={()=>setWorkspace(-1)}/>}
       <dialog ref={dialog} className="importer system" aria-label="System View">
         <div className="import-head flex items-center gap-2">
           <div>
@@ -254,7 +259,7 @@ export function SystemView({
                   value={book.active}
                   onChange={(e) => store({ ...book, active: e.target.value })}
                 >
-                  {book.projects.map((p) => (
+                  {book.projects.filter(p=>!p.job.archived).map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name || 'Project'}
                     </option>
@@ -272,7 +277,7 @@ export function SystemView({
               <button
                 className="secondary"
                 onClick={() => {
-                  const p = freshProject('System ' + (book.projects.length + 1))
+                  const p = newWork('System ' + (book.projects.length + 1))
                   store({ ...book, active: p.id, projects: [...book.projects, p] })
                   show(0)
                 }}
@@ -281,6 +286,8 @@ export function SystemView({
                 New project
               </button>
             </div>
+            <div className="job-row system-link"><span>{active(project).name} · R{active(project).rev}</span>
+            <button className="link-button" onClick={()=>{dialog.current?.close();setWorkspace(tab===1?4:tab===2?3:2)}}>{['Site Layout','Materials & Stock','Calculations'][tab]} ↗</button></div>
             <div className="modes">
               {['Installed route', 'Purchase estimate', 'Hydraulics'].map((t, i) => (
                 <button key={t} aria-pressed={i === tab} onClick={() => show(i)}>
@@ -388,7 +395,7 @@ export function SystemView({
                     </p>
                     <div className="scenario-pair">
                       {project.scenarios.map((s, i) => {
-                        const result = analyze(items, s)
+                        const result = live(project, s)
                         return (
                           <section key={i} aria-label={'Scenario ' + (i ? 'B' : 'A')}>
                             <strong>Scenario {i ? 'B' : 'A'}</strong>
@@ -409,6 +416,8 @@ export function SystemView({
                                 />
                               ))}
                             </div>
+                            <details><summary>Scenario assumptions</summary>
+                            {(['name','zone','emitters','equipment'] as const).map((key,n)=><label key={key}>{['Scenario name','Zone','Emitter count and discharge','Pump and equipment assumptions'][n]}<input value={s[key]??''} onChange={e=>change({scenarios:project.scenarios.map((v,k)=>i===k?{...s,[key]:e.target.value}:v)})}/></label>)}</details>
                             {result.missing.length ? (
                               <details>
                                 <summary>Needs input · {result.missing.length}</summary>
@@ -422,6 +431,7 @@ export function SystemView({
                                 {result.remaining!.toFixed(3)} m
                               </div>
                             )}
+                            <Capture p={project} save={change} kind={i}/>
                           </section>
                         )
                       })}

@@ -1,13 +1,14 @@
-import { catalog, modules, type Plan } from './catalog.ts'
+import { assemble, catalog, modules, type Plan } from './catalog.ts'
 import { confirmedAssembly, documentFor, readDocument } from './importSchema.ts'
 import { flowRoutes, type Part, type Assembly, type Valves } from './pipelineData.ts'
 
 export type Selection = { index: number; backup: boolean; normal: boolean }
 export type Inputs = Partial<Record<'length' | 'bore' | 'friction' | 'loss' | 'price', string>>
-export type Scenario = Partial<Record<'flow' | 'head' | 'rise', string>>
+export type Scenario = Partial<Record<'flow' | 'head' | 'rise' | 'emitters' | 'equipment' | 'zone' | 'destination' | 'name', string>>
 export type Installed = Selection & {
   id: string
   custom?: ReturnType<typeof documentFor>
+  site?: { material: "pipe" | "ldpe"; size: string; label: string }
   terminal: string
   inputs: Record<string, Inputs>
   valves: Valves
@@ -23,6 +24,7 @@ export const freshProject = (name: string): Project => ({
   scenarios: [{}, {}],
 })
 export function resolve(item: Installed) {
+  if(item.site) return assemble({title:item.site.label,runs:1,rows:[{id:'run',mesh:item.site.material,name:item.site.material==='ldpe'?'LDPE pipe':'HDPE pipe',size:item.site.size,parent:'',via:'out'}]})
   if (item.custom) return confirmedAssembly(readDocument(item.custom))
   if (!Number.isInteger(item.index) || !modules[item.index]) throw Error('Unknown installed module')
   return catalog(item.index, item.backup, item.normal)
