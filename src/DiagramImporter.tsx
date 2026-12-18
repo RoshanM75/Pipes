@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ChevronUp,
@@ -59,7 +59,8 @@ export default function DiagramImporter({
   const [pending, setPending] = useState(false)
   const [checked, setChecked] = useState(false)
   const abort = useRef<AbortController | null>(null)
-  useEffect(() => {
+  // Close before unmount so the browser can restore focus to the button that opened Import.
+  useLayoutEffect(() => {
     const node = dialog.current!
     node.showModal()
     return () => {

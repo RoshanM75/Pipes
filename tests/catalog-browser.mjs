@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { preview } from 'vite'
+import { projectKey } from '../src/system.ts'
 import { modules } from '../src/catalog.ts'
 
 const server = await preview({ base: '/Pipes/', preview: { port: 0, host: '127.0.0.1' } })
@@ -32,6 +33,32 @@ try {
     assert.equal(await page.locator('h1').innerText(), modules[i][0])
     assert.equal(await page.locator('.module .count').innerText(), '×' + modules[i][1])
   }
+  await click('Toggle sidebar')
+  const planner = page.getByRole('navigation', { name: 'Irrigation planner' })
+  for (const width of [1280, 721, 390, 320]) {
+    await page.setViewportSize({ width, height: 810 })
+    await page.locator('aside').waitFor({ state: 'detached' })
+    await planner.getByRole('button', { name: 'System View', exact: true }).click()
+    await page.getByRole('dialog', { name: 'System View' }).waitFor()
+    await click('Hydraulics')
+    await page.getByText('Compare operating scenarios').waitFor()
+    await click('Close system')
+    await planner.getByRole('button', { name: 'Import', exact: true }).click()
+    await page.getByRole('dialog', { name: 'Upload Piping Diagram' }).waitFor()
+    if (width === 1280) await page.keyboard.press('Escape')
+    else await click('Close importer')
+    await page.getByRole('dialog', { name: 'Upload Piping Diagram' }).waitFor({ state: 'hidden' })
+    assert.ok(await button('Import').evaluate((el) => el === document.activeElement))
+    assert.equal(await page.evaluate((key) => localStorage.getItem(key), projectKey), null)
+  }
+  await click('System View')
+  await click('Add Four-way manifold')
+  assert.equal(await page.locator('.route-strip button').count(), 1)
+  await click('Remove instance')
+  await click('Close system')
+  await page.setViewportSize({ width: 1280, height: 810 })
+  await page.locator('aside').waitFor()
+  console.log('Header shortcuts, read-only project preview and first module installation passed')
   await click('Auxiliary fittings')
   assert.equal(await page.locator('.aux-list>div').count(), 3)
   for (let i = 0; i < modules.length; i++) {
@@ -43,14 +70,14 @@ try {
     assert.equal(await page.locator('main .card dd').last().innerText(), '×' + modules[i][1])
     await click('Close card')
     if (i === 2 || i === 3) {
-      await page.getByLabel('Plan').selectOption('b')
+      await page.getByLabel('Plan', { exact: true }).selectOption('b')
       await page.locator('.part').filter({ hasText: 'Reducing bush' }).waitFor()
       if (i === 3) {
         await page.getByLabel('Filter port').selectOption('normal')
         const adapters = page.locator('.part').filter({ hasText: 'Poly FTA' })
         assert.equal(await adapters.count(), 2)
         assert.match(await adapters.first().innerText(), /¾″/)
-        await page.getByLabel('Plan').selectOption('a')
+        await page.getByLabel('Plan', { exact: true }).selectOption('a')
         assert.match(await adapters.first().innerText(), /½″/)
       }
     }
