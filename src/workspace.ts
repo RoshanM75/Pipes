@@ -37,6 +37,8 @@ export const tools = [
   'Fitting',
   'End cap',
   'Waypoint',
+  'HDPE elbow',
+  'Reducing socket',
 ] as const
 export type Kind = (typeof tools)[number]
 export type Feature = {

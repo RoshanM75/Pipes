@@ -4,11 +4,34 @@
 
 Inspect seven irrigation assemblies, follow their fitting guides and trace water through each connection. The viewer starts on the four-way manifold. Open **Browse all** in the sidebar to change modules. Each module shows one representative assembly. The sidebar and inspection cards show how many runs the project requires.
 
-The header keeps **Projects**, **System View** and **Import** available even with the sidebar closed. In **System View**, add the current module to an empty route, estimate purchases or compare hydraulic scenarios. Opening the view leaves your project unchanged. **Import** opens the diagram, text and JSON options.
+The header keeps **Plan Overview**, **Projects**, **System View** and **Import** available even with the sidebar closed. In **System View**, add the current module to an empty route, estimate purchases or compare hydraulic scenarios. Opening the view leaves your project unchanged. **Import** opens the diagram, text and JSON options.
 
 [Desktop preview](docs/planner-desktop.webp) · [Phone preview](docs/planner-phone.webp)
 
 [Site layout preview](docs/s2s-layout.webp) · [Elbow cutaway preview](docs/female-elbow.webp)
+
+## Plan Overview
+
+Open **Plan Overview** in the top bar. The pilot shows the supply, four linked tanks, pump, sand filter, manifold and field on one drawing. Select a tank or line directly or use **Inspect a connection**. Zoom in and drag to pan. Use **Fit plan** to reset.
+
+[Whole plan](docs/plan-overview.webp) · [Tank station](docs/plan-tanks.webp) · [Field overlay](docs/plan-field.webp)
+
+- **A · Tanks** traces the 25 mm supply through the 25 × 20 mm reducing socket and inlet elbow. The three tank links join ports 2–3, 4–5 and 6–7. Select Tank 4 to inspect the pump feed, sediment line and overflow. The filter backwash connects to the separate service branch. Check the labels at ports 8–10, adapter sizes and discharge arrangements against the original.
+- **B · Field** shows the HDPE main and headers in red and LDPE laterals in blue. Choose an area and then a row. **Whole plan** keeps the selection and highlights the proposed route back to the supply. Open **Part Breakdown** or the fitting details to inspect catalog examples. The field legend explains the symbols.
+- **Drawings** opens the three supplied sheets. **Drawing overlay** aligns the field trace with the enlarged colour drawing. The station schematic and field have different scales. The dashed brown connection is provisional. Verify the manifold outlet assignments, valve positions, opposite headers, fittings and actual lengths on site. Highlighting describes connectivity without simulating pressure or simultaneous flow.
+- **Create editable copy** saves a new local project and opens Site Layout at the selected feature. The pilot stays unchanged. **Active project** shows your current saved map and accepted lengths, including edits made through Site Layout. The copy starts with no installed items or accepted lengths. Enter verified sizes and physical measurements before using estimates or calculations.
+
+The field IDs B1–B4 and tank IDs T1–T4 are display labels assigned for this pilot. The estimates below come from the [enlarged Section B plan](public/site/plan/lengths.webp). The [site sheet](public/site/plan/site.webp) shows the station location and header patterns. The [Section A schematic](public/site/plan/station.webp) shows the tank and service connections. This pilot is separate from the earlier S2S alternatives.
+
+| Area | Blue row groups | Rows | LDPE allowance |
+| --- | --- | ---: | ---: |
+| B1 · upper left | 17 m × 3 + 20 m × 10 | 13 | 251 m |
+| B2 · upper right | 12 m × 6 + 15 m × 6 | 12 | 162 m |
+| B3 · lower left | 18 m × 8 + 11 m × 6 | 14 | 210 m |
+| B4 · lower right | 11 m × 2 + 13 m × 7 | 9 | 113 m |
+| Total | | 48 | 736 m |
+
+The pink HDPE estimate is approximately 297 m for Section B. Individual HDPE distances, service piping and the station-to-field link have no assigned metre values. The row geometry is traced in image coordinates. Do not use the composite image as a single survey scale.
 
 ## Plan and document a project
 
@@ -129,6 +152,7 @@ Unit tests cover the catalog variants, alignment, flow, invalid imports, round t
 npx playwright install chromium
 npm run test:browser
 npm run test:projects
+npm run test:overview
 ```
 
 The browser checks build the app, serve it at `/Pipes/`, exercise the 3D manifold, test the catalog and diagram fallback, and verify installation, pricing, hydraulic scenarios, custom 3D inspection, mobile review, PDF selection, persistence, duplicate handling and re-import. Live request tests use local fixtures.
@@ -137,7 +161,7 @@ Pages serves the root of `main`. After changing the app, run `npm run build:page
 
 ## Scope
 
-The meshes, thumbnails and interface are original procedural work. The S2S example includes page renders of the supplied project documents. Original PDFs, the valve sketch and external product models are excluded. The build includes dependency notices and license files. Keep them with the distribution.
+The meshes, thumbnails and interface are original procedural work. Plan Overview includes the three supplied WebP drawings. The S2S example includes page renders of the supplied project documents. Original PDFs, the valve sketch and external product models are excluded. The build includes dependency notices and license files. Keep them with the distribution.
 
 Dimensions beyond the supplied nominal sizes, valve internals and flow paths are illustrative. Exploded views trace the intended route across gaps. The 3D flow animation illustrates open paths independently of the numerical route scenarios. No product-specific installation instructions have been verified.
 
