@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "test:browser": "npm run build && node tests/browser.mjs && node tests/catalog-browser.mjs && node tests/workflows-browser.mjs",
+    "test:projects": "npm run build && node tests/projects-browser.mjs && node tests/site-browser.mjs",
     "build:pages": "npm run build && node scripts/pages.mjs"
   },
   "dependencies": {

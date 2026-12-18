@@ -1,6 +1,6 @@
 // Only rasterize the selected page. Keep the original file in this tab.
-export async function preview(file: File, page: number) {
-  if (file.size > 25 * 1024 ** 2) throw Error('Choose a file smaller than 25 MB.')
+export async function preview(file: File, page: number, maxMB = 25) {
+  if (file.size > maxMB * 1024 ** 2) throw Error('Choose a file smaller than ' + maxMB + ' MB.')
   if (!file.size) throw Error('This file is empty. Choose another file.')
   const canvas = document.createElement('canvas')
   let pages = 1

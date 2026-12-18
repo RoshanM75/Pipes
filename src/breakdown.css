@@ -1,0 +1,206 @@
+.part-launch {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 610;
+  border: 1px solid var(--line);
+  padding: 8px 10px;
+  background: var(--active);
+  color: var(--primary);
+  border-radius: 9px;
+  max-width: 100%;
+  margin: 5px 0;
+}
+.part-launch:hover {
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+.card .part-launch {
+  width: 100%;
+}
+.part-dialog.importer {
+  width: min(1040px, 97vw);
+  max-height: 94dvh;
+  font-size: 13px;
+}
+.part-dialog .import-head {
+  flex-wrap: nowrap;
+  padding: 15px 20px;
+}
+.part-dialog .import-head h3 {
+  line-height: 1.2;
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+.break-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(275px, 1fr);
+  overflow: auto;
+}
+.break-visual {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.part-stage {
+  position: relative;
+  min-height: 275px;
+  height: min(48dvh, 450px);
+  background: radial-gradient(ellipse at 50% 50%, var(--paper), var(--sub));
+  border-radius: 14px;
+  overflow: hidden;
+  isolation: isolate;
+}
+.part-stage .piece-leads,
+.part-plan {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  pointer-events: none;
+}
+.part-plan {
+  pointer-events: auto;
+}
+.part-stage .piece-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border: 2px solid var(--paper);
+  width: 29px;
+  height: 29px;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 700;
+  color: white;
+  background: #3e5978;
+  box-shadow: var(--shadow);
+}
+.part-stage .piece-pin[aria-pressed='true'],
+.part-stage .piece-pin:hover {
+  background: #126ef3;
+  box-shadow: 0 0 0 3px #539fff63;
+}
+.part-tools,
+.part-dialog .scrub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.part-dialog .part-tools button {
+  font-size: 12px;
+  min-height: 34px;
+  padding: 6px 10px;
+}
+.part-tools button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px var(--primary);
+}
+.part-dialog .scrub input[type='range'] {
+  flex: 1;
+  width: auto;
+  min-width: 60px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+.part-dialog p {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--soft);
+}
+.part-dialog a {
+  color: var(--primary);
+  text-decoration: underline;
+}
+.part-menu {
+  border-left: 1px solid var(--line);
+  padding: 0 16px 18px;
+  overflow-y: auto;
+  max-height: 70dvh;
+}
+.piece-caption {
+  background: var(--paper);
+  position: sticky;
+  top: 0;
+  padding: 14px 0 10px;
+  border-bottom: 1px solid var(--line);
+}
+.piece-caption small {
+  color: var(--primary);
+}
+.piece-caption strong {
+  display: block;
+  font-size: 16px;
+  margin: 4px 0;
+  font-weight: 620;
+}
+.piece-caption p {
+  margin-bottom: 10px;
+}
+.part-options {
+  display: grid;
+  gap: 3px;
+  padding: 10px 0;
+}
+.part-options button {
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  font-size: 12px;
+  border-radius: 8px;
+  font-weight: 570;
+}
+.part-options button:hover,
+.part-options button[aria-pressed='true'] {
+  background: var(--active);
+  color: var(--primary);
+}
+.part-options b {
+  border-radius: 7px;
+  background: var(--sub);
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+}
+.part-options small {
+  margin-left: auto;
+  color: var(--soft);
+  font-weight: 450;
+}
+@media (max-width: 720px) {
+  .break-body {
+    display: block;
+  }
+  .part-dialog.importer {
+    max-height: 100dvh;
+    max-width: 100vw;
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+  }
+  .break-visual {
+    padding: 9px;
+  }
+  .part-stage {
+    height: 33dvh;
+    min-height: 188px;
+  }
+  .part-menu {
+    overflow: visible;
+    max-height: none;
+    border-left: none;
+  }
+  .part-dialog .import-head h3 {
+    font-size: 16px;
+  }
+  .part-dialog .import-head {
+    padding: 10px 14px;
+  }
+  .part-dialog .part-tools button {
+    padding: 6px 8px;
+  }
+}

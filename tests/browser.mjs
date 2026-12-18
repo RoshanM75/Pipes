@@ -159,6 +159,10 @@ try {
   await click('Pause')
   await click('Play')
   await page.locator('main .card h3').filter({ hasText: 'Manifold valve' }).waitFor()
+  // Freeze autoplay before testing manual navigation. On software WebGL the
+  // next frame can arrive after the timer has already changed Next to Finish.
+  await page.getByRole('button', { name: 'Pause', exact: true }).press('Enter')
+  assert.equal(await page.locator('main .card h3').innerText(), 'Manifold valve')
   await click('Next step')
   assert.equal(await page.locator('main .card h3').innerText(), 'Poly FTA ×4')
   await click('Finish')

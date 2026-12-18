@@ -1,3 +1,5 @@
+import {Breakdown} from './Breakdown'
+import {loosePart} from './breakdown'
 import { catalog, modules, auxiliary, type Plan } from './catalog'
 import {
   identify,
@@ -222,7 +224,7 @@ function ModuleList({ controls, home }: { controls: Controls; home: () => void }
         <div className="aux-list">
           {auxiliary.map(([name, n]) => (
             <div key={name}>
-              {name}
+              <Breakdown label={name} part={loosePart(name.includes('tee')?'tee':name.includes('elbow')?'elbow':'valve',name,'Size pending')}/>
               <b>×{n}</b>
             </div>
           ))}
@@ -759,6 +761,7 @@ function App({ controls }: { controls: Controls }) {
                       {part.verifiedTip && <p>{part.verifiedTip}</p>}
                     </>
                   )}
+                  {!breakdown&&<Breakdown part={part} pause={()=>setPlaying(false)}/>}
                   {part.mesh === 'manifold' && (
                     <button
                       className="primary flex items-center justify-center gap-2 w-full"
