@@ -1,11 +1,11 @@
+import { amounts, materialHeads } from './exchange'
+import { ExportWorkbook } from './ExchangeUI'
+import { Materials } from './Materials'
 import { useState } from 'react'
 import {
   active,
   issues,
-  materials,
   stockKey,
-  catalogKeys,
-  suspect,
   result,
   stateOf,
   columns,
@@ -13,24 +13,14 @@ import {
   csv,
   backup,
   type Work,
-  type Stock,
   type Result,
 } from './workspace'
 import { resolve } from './system'
-import {
-  cases,
-  concerns,
-  notes,
-  sheet,
-  stockFile,
-  layoutFile,
-  stockImage,
-  mapImage,
-} from './sources'
+import { cases, concerns, notes, sheet, layoutFile, mapImage } from './sources'
 import { download } from './files'
 import type { ReactNode } from 'react'
 
-export type Edit = { p: Work; save: (p: Work) => void }
+export type Edit = { p: Work; save: (p: Work) => void | boolean }
 export function Grid({ heads, rows }: { heads: string[]; rows: ReactNode[][] }) {
   return (
     <div className="grid-scroll">
@@ -248,255 +238,6 @@ export function References({ p, save }: Edit) {
     </>
   )
 }
-export const materialHeads = [
-  'Catalog item',
-  'Unit',
-  'Required',
-  'Accepted stock',
-  'To buy',
-  'Price',
-  'Quote date',
-  'Subtotal',
-]
-export function amounts(p: Work) {
-  return materials(p).map((r) => [
-    r.key,
-    r.unit,
-    r.missing ? 'Incomplete' : r.needed,
-    r.available,
-    r.missing ? 'Incomplete' : r.buy,
-    r.price ?? '',
-    r.date,
-    r.missing ? '' : (r.cost?.toFixed(2) ?? ''),
-  ])
-}
-export function Materials({ p, save, report = false }: Edit & { report?: boolean }) {
-  const { stock, quotes } = p.job
-  const [message, tell] = useState('')
-  const keys = catalogKeys(p)
-  function update(row: Stock, patch: Partial<Stock>) {
-    const next = { ...row, ...patch }
-    if (patch.accepted) {
-      const other = stock.rows.filter(
-        (r) => r !== row && r.accepted && (r.sku === next.sku || (suspect(r) && suspect(row))),
-      )
-      if (
-        other.length &&
-        !window.confirm(
-          'Confirm these are distinct quantities, including any matching photo or label. Combine with ' +
-            other.map((x) => x.name + ' p. ' + x.page).join(', ') +
-            '?',
-        )
-      )
-        return
-      next.combined = !!other.length
-    }
-    save({
-      ...p,
-      job: {
-        ...p.job,
-        stock: {
-          ...stock,
-          rows: stock.rows.map((r) =>
-            r === row
-              ? next
-              : next.accepted && next.combined && r.accepted && r.sku === next.sku
-                ? { ...r, combined: true }
-                : r,
-          ),
-        },
-      },
-    })
-    tell(next.accepted ? 'Accepted ' + next.name : 'Mapping pending confirmation')
-  }
-  const quote = (key: string, k: string, value: string) =>
-    save({
-      ...p,
-      job: {
-        ...p.job,
-        quotes: { ...quotes, [key]: { ...(quotes[key] ?? { price: '', date: '' }), [k]: value } },
-      },
-    })
-  const lines = materials(p)
-  return (
-    <>
-      <h3>Materials &amp; Stock</h3>
-      <p>
-        One currency per project. Gross quantities come from installed parts and accepted lengths.
-        Prices default to a single matching System View price. Unverified stock and rough source
-        counts are excluded.
-      </p>
-      {!lines.length ? (
-        <p>No installed quantities yet.</p>
-      ) : (
-        <>
-          <Grid
-            heads={materialHeads}
-            rows={amounts(p).map((row, i) =>
-              report
-                ? row
-                : row.map((cell, k) => {
-                    const key = lines[i].key
-                    if (k === 5)
-                      return (
-                        <input
-                          aria-label={'Quote price ' + key}
-                          type="number"
-                          min="0"
-                          step="any"
-                          placeholder={String(cell)}
-                          value={quotes[key]?.price ?? ''}
-                          onChange={(e) => quote(key, 'price', e.target.value)}
-                        />
-                      )
-                    if (k === 6)
-                      return (
-                        <input
-                          aria-label={'Quote date ' + key}
-                          type="date"
-                          value={quotes[key]?.date ?? ''}
-                          onChange={(e) => quote(key, 'date', e.target.value)}
-                        />
-                      )
-                    return cell
-                  }),
-            )}
-          />
-          <b>{result(p, -1).output}</b>
-          {!report && <Capture p={p} save={save} kind={-1} />}
-        </>
-      )}
-      <h3>Stock snapshot</h3>
-      {p.job.s2s && (
-        <p>
-          {stockFile} · Source date unverified. Pages 8 and 10 may show the same nine elbows. Check
-          sizes, photos and quantities before accepting.
-        </p>
-      )}
-      {!report ? (
-        <div className="job-row">
-          <label>
-            Verified count date
-            <input
-              type="date"
-              value={stock.date}
-              onChange={(e) =>
-                save({ ...p, job: { ...p.job, stock: { ...stock, date: e.target.value } } })
-              }
-            />
-          </label>
-          <button
-            className="secondary"
-            onClick={() =>
-              save({
-                ...p,
-                job: {
-                  ...p.job,
-                  stock: {
-                    ...stock,
-                    rows: [
-                      ...stock.rows,
-                      {
-                        id: crypto.randomUUID(),
-                        name: '',
-                        page: 0,
-                        file: 'Field count',
-                        accepted: false,
-                        combined: false,
-                        quantity: 0,
-                        sku: '',
-                      },
-                    ],
-                  },
-                },
-              })
-            }
-          >
-            Add field count
-          </button>
-          <span role="status">{message}</span>
-        </div>
-      ) : (
-        <p>
-          {stock.date || 'Undated'} · {stock.id}
-        </p>
-      )}
-      <Grid
-        heads={['Source', 'Original label', 'Quantity', 'Catalog match', 'Status']}
-        rows={stock.rows.map((r) => [
-          r.page ? (
-            <>
-              <a href={stockImage(r.page)} target="_blank" rel="noreferrer">
-                p. {r.page}
-              </a>
-              {[10, 13, 15, 21, 24].includes(+r.id.slice(6)) && (
-                <a href={stockImage(r.page + 1)} target="_blank" rel="noreferrer">
-                  {' '}
-                  · photo p. {r.page + 1}
-                </a>
-              )}
-            </>
-          ) : (
-            'Field'
-          ),
-          r.page || report ? (
-            r.name
-          ) : (
-            <input
-              aria-label="Stock label"
-              value={r.name}
-              onChange={(e) => update(r, { name: e.target.value, accepted: false })}
-            />
-          ),
-          r.page || report ? (
-            r.quantity
-          ) : (
-            <input
-              aria-label="Stock quantity"
-              type="number"
-              min={0}
-              value={r.quantity}
-              onChange={(e) =>
-                update(r, { quantity: Math.max(0, +e.target.value), accepted: false })
-              }
-            />
-          ),
-          report ? (
-            r.sku || '—'
-          ) : (
-            <select
-              aria-label={'Mapping ' + r.name}
-              value={r.sku}
-              onChange={(e) => update(r, { sku: e.target.value, accepted: false, combined: false })}
-            >
-              <option value="">Unmatched</option>
-              {Array.from(new Set([...keys, ...(r.sku ? [r.sku] : [])])).map((k) => (
-                <option key={k}>{k}</option>
-              ))}
-            </select>
-          ),
-          <label>
-            {!report && (
-              <input
-                type="checkbox"
-                disabled={!r.sku || !r.name || !r.quantity}
-                checked={r.accepted}
-                onChange={(e) => update(r, { accepted: e.target.checked })}
-              />
-            )}{' '}
-            {r.accepted
-              ? 'Confirmed'
-              : suspect(r)
-                ? 'Possible duplicate'
-                : r.sku
-                  ? 'Confirm match'
-                  : 'Unmatched'}
-          </label>,
-        ])}
-      />
-    </>
-  )
-}
 export function packFiles(p: Work) {
   return (
     <div className="job-row no-print">
@@ -515,12 +256,14 @@ export function packFiles(p: Work) {
       >
         Estimate CSV
       </button>
+      <ExportWorkbook p={p} />
       <button
         className="secondary"
         onClick={() => download('pipes-project.json', backup(p), 'application/json')}
       >
         Project backup
       </button>
+      <small>Backup keeps photo links and notes. Reattach original files after restore.</small>
     </div>
   )
 }

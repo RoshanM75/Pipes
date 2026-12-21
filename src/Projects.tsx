@@ -1,3 +1,4 @@
+import { PhotoGallery } from './Photos'
 import { useState, useRef, useLayoutEffect } from 'react'
 import {
   FolderOpen,
@@ -9,6 +10,8 @@ import {
   Calculator,
   Layers3,
   Boxes,
+  ClipboardCheck,
+  ListChecks,
 } from 'lucide-react'
 import {
   active,
@@ -22,7 +25,9 @@ import {
   type Book,
 } from './workspace'
 import { resolve } from './system'
-import { Activity, History, References, Materials, Report } from './Records'
+import { Materials, MaterialsCheck, Closeout } from './Materials'
+import { replaceWork, type Check } from './purchasing'
+import { Activity, History, References, Report } from './Records'
 import { binary, download } from './files'
 import { mapImage, layoutFile, stockFile, sheet } from './sources'
 import './projects.css'
@@ -36,8 +41,10 @@ const sections = [
   'Calculations',
   'Materials & Stock',
   'Reports',
+  'Materials Check',
+  'Closeout',
 ]
-const icons = [FolderOpen, ClipboardList, Map, Calculator, Boxes, Files]
+const icons = [FolderOpen, ClipboardList, Map, Calculator, Boxes, Files, ClipboardCheck, ListChecks]
 export function Projects({
   book,
   store,
@@ -45,7 +52,9 @@ export function Projects({
   close,
   initial = 0,
   target,
+  conflict,
 }: {
+  conflict: string
   target: { id: string; tab: number }
   book: Book
   store: (b: Book) => boolean
@@ -82,7 +91,7 @@ export function Projects({
     return ok
   }
   function save(next: Work) {
-    commit({ ...book, projects: book.projects.map((v) => (v.id === next.id ? next : v)) })
+    return commit(replaceWork(book, next))
   }
   function patch(values: Partial<Job>) {
     save({ ...p, job: { ...j, ...values } })
@@ -96,6 +105,26 @@ export function Projects({
       setName('')
     }
   }
+  function jump(c: Check) {
+    if (c.kind === 'assembly') return system(1, c.id)
+    if (c.kind === 'map') {
+      pick(c.id)
+      go(2)
+      return
+    }
+    if (c.kind === 'plan') {
+      go(c.id === 'check' ? 6 : 2)
+      return
+    }
+    go(4)
+    requestAnimationFrame(() => {
+      const el = document.getElementById(c.kind + '-' + c.id)
+      el?.scrollIntoView({ block: 'center' })
+      el?.closest('tr,section')
+        ?.querySelector<HTMLElement>('input:not([type=file]):not(:disabled),select:not(:disabled)')
+        ?.focus({ preventScroll: true })
+    })
+  }
   const edit = { p, save }
   const pending = tab === 1 ? issues(p) : []
   async function attach(file: File) {
@@ -103,7 +132,7 @@ export function Projects({
     try {
       if (file.size > 60 * 1024 ** 2) throw Error('Maximum reference size is 60 MB.')
       await binary(ref, file)
-      const old = j.files.find((f) => f.name === file.name && f.missing)
+      const old = j.files.find((f) => !f.photo && f.name === file.name && f.missing)
       patch({
         files: old ? j.files.map((f) => (f === old ? ref : f)) : [...j.files, ref],
         layouts: j.layouts.map((x) =>
@@ -129,7 +158,8 @@ export function Projects({
         </button>
       </div>
       <nav className="job-tabs no-print" aria-label="Project sections">
-        {sections.map((label, i) => {
+        {[0, 1, 2, 3, 4, 6, 7, 5].map((i) => {
+          const label = sections[i]
           const Icon = icons[i]
           return (
             <button
@@ -147,9 +177,9 @@ export function Projects({
           System View <ArrowRight size={15} />
         </button>
       </nav>
-      {message && (
+      {(conflict || message) && (
         <p className="problem" role="alert">
-          {message}
+          {conflict || message}
         </p>
       )}
       <div
@@ -244,7 +274,7 @@ export function Projects({
                 </section>
               ))}
             <label>
-              Restore a v1 backup as a separate project
+              Restore a v1 backup as a separate project · reattach local files and photos
               <input
                 type="file"
                 accept=".json"
@@ -348,20 +378,23 @@ export function Projects({
                     }}
                   />
                 </label>
-                {j.files.map((f) => (
-                  <button
-                    key={f.id}
-                    className="text-link"
-                    onClick={() =>
-                      binary(f)
-                        .then((data) => download(f.name, data))
-                        .catch((e) => tell(String(e)))
-                    }
-                  >
-                    {f.missing ? 'Reattach · ' : ''}
-                    {f.name}
-                  </button>
-                ))}
+                {j.files
+                  .filter((f) => !f.photo)
+                  .map((f) => (
+                    <button
+                      key={f.id}
+                      className="text-link"
+                      onClick={() =>
+                        binary(f)
+                          .then((data) => download(f.name, data))
+                          .catch((e) => tell(String(e)))
+                      }
+                    >
+                      {f.missing ? 'Reattach · ' : ''}
+                      {f.name}
+                    </button>
+                  ))}
+                <PhotoGallery {...edit} />
                 <details>
                   <summary>Open review items ({pending.length})</summary>
                   {pending.map((v, i) => (
@@ -396,9 +429,11 @@ export function Projects({
             <button className="secondary" onClick={() => system(1)}>
               Edit installed prices and lengths
             </button>
-            <Materials {...edit} />
+            <Materials {...edit} jump={jump} book={book} />
           </>
         )}
+        {tab === 6 && <MaterialsCheck {...edit} jump={jump} />}
+        {tab === 7 && <Closeout {...edit} />}
         {tab === 5 && (
           <Report {...edit}>
             <PlanMap p={p} printing />

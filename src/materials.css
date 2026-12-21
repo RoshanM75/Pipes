@@ -1,0 +1,276 @@
+.job .cost-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  background: linear-gradient(115deg, var(--active), var(--sub));
+  border: 1px solid var(--line);
+  padding: 18px 21px;
+  border-radius: 14px;
+  margin: 14px 0;
+}
+.cost-banner small {
+  font-weight: 640;
+  color: var(--primary);
+  letter-spacing: 0.03em;
+}
+.job .cost-banner h3 {
+  margin: 3px 0;
+  font-size: 22px;
+}
+.cost-banner span,
+.movement-balance {
+  color: var(--soft);
+  font-size: 12px;
+}
+.cost-banner strong,
+.check-list button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cost-banner strong,
+.check-list span {
+  color: #8a4b08;
+  background: #fff1ce;
+  padding: 7px 10px;
+  font-size: 12px;
+  border-radius: 8px;
+}
+.cost-banner strong.ok {
+  color: #096044;
+  background: #d2f7e6;
+}
+.cost-banner svg {
+  width: 17px;
+  height: 17px;
+}
+.job .sku {
+  display: block;
+  font-size: 10px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.quote-card {
+  border-bottom: 1px solid var(--line);
+  padding: 14px 0 6px;
+}
+.quote-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+  gap: 0 10px;
+}
+.job .cost-alert {
+  color: #be4b22;
+}
+.job .quote-fields :is(input, select),
+.job .move-form :is(input, select) {
+  font-size: 13px;
+  padding: 8px 9px;
+}
+.job .move-form {
+  margin-top: 22px;
+}
+.move-form label {
+  min-width: 125px;
+  flex: 1;
+  max-width: 295px;
+}
+.move-form label:first-child {
+  flex: 2;
+  min-width: min(190px, 100%);
+}
+.job .move-form .job-row {
+  align-items: center;
+}
+.movement-balance {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.movement-balance b {
+  color: var(--ink);
+  margin-right: 9px;
+}
+.check-list {
+  display: grid;
+}
+.check-list button {
+  padding: 8px 4px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.check-list button:hover {
+  background: var(--hover);
+}
+.check-list button svg {
+  margin-left: auto;
+}
+.check-list span {
+  font-size: 11px;
+  padding: 4px 6px;
+  background: var(--sub);
+  color: var(--soft);
+}
+.check-list .required {
+  background: #fff1ce;
+  color: #8a4b08;
+}
+@media (min-width: 761px) {
+  .job-tabs button {
+    padding: 14px 7px;
+    gap: 5px;
+    font-size: 12.5px;
+  }
+}
+@media (max-width: 1100px) {
+  .job-tabs button svg {
+    display: none;
+  }
+  .job-tabs {
+    flex-wrap: wrap;
+    gap: 0 6px;
+  }
+  .job-tabs button {
+    padding: 8px 6px;
+  }
+}
+@media (max-width: 600px) {
+  .job .cost-banner {
+    padding: 13px;
+  }
+  .job .cost-banner h3 {
+    font-size: 18px;
+  }
+  .job-tabs button {
+    font-size: 11.5px;
+    padding: 8px 4px;
+  }
+  .job .quote-fields {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-height: 540px) {
+  .job-tabs {
+    flex-wrap: nowrap;
+  }
+}
+@media print {
+  .job .cost-banner {
+    padding: 7px 10px;
+  }
+  .job .grid-scroll th {
+    white-space: normal;
+  }
+}
+.job .photos {
+  display: grid;
+  gap: 6px;
+  min-width: 132px;
+  max-width: 100%;
+  margin-block: 5px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.job .photos [hidden] {
+  display: none;
+}
+.photos .photo-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+}
+.job .photos .text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  padding: 4px 0;
+  font-size: 12px;
+}
+.photos .evidence-item,
+.photo-preview {
+  display: grid;
+  gap: 7px;
+  max-width: 100%;
+  padding: 10px;
+  border-radius: 9px;
+  background: var(--sub);
+  font-size: 12px;
+}
+.job td .photos :is(.photo-preview, .evidence-item) {
+  width: 255px;
+}
+.photos img {
+  background: var(--bg);
+  width: 100%;
+  max-height: 270px;
+  object-fit: contain;
+  border-radius: 6px;
+}
+.photos small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.job .photos :is(input, select, textarea) {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+.exchange {
+  margin-block: 15px;
+}
+.exchange .grid-scroll {
+  max-height: 340px;
+  overflow: auto;
+}
+.job .exchange td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 95px;
+}
+.job .exchange td:nth-child(-n + 2) {
+  min-width: 45px;
+}
+@media (max-width: 650px) {
+  .job .exchange label {
+    max-width: 100%;
+  }
+  .job .exchange {
+    padding: 10px;
+  }
+}
+
+.job .line-details {
+  min-width: 145px;
+}
+.job .line-details .text-link {
+  text-align: left;
+}
+.job .grid-scroll:has(.line-details) th {
+  position: sticky;
+  top: 0;
+}
+.job .photos .evidence-item {
+  min-width: 0;
+}
+.job .move-form span,
+.job #stock- + p {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .job-tabs button:last-child {
+    margin-left: 0;
+  }
+  .job .line-details {
+    min-width: 132px;
+  }
+}
+@media print {
+  .job .line-details {
+    min-width: 0;
+  }
+}

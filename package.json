@@ -12,6 +12,7 @@
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "test:browser": "npm run build && node tests/browser.mjs && node tests/catalog-browser.mjs && node tests/workflows-browser.mjs",
     "test:overview": "npm run build && node tests/overview-browser.mjs",
+    "test:materials": "npm run build && node tests/materials-browser.mjs",
     "test:projects": "npm run build && node tests/projects-browser.mjs && node tests/site-browser.mjs",
     "build:pages": "npm run build && node scripts/pages.mjs"
   },
@@ -20,6 +21,7 @@
     "@react-three/drei": "^10.7.7",
     "@react-three/fiber": "^9.4.0",
     "ajv": "^8.20.0",
+    "fflate": "^0.8.4",
     "jpeg-js": "^0.4.4",
     "lucide-react": "^0.577.0",
     "pdfjs-dist": "^6.5.438",

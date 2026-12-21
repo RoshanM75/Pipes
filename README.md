@@ -42,6 +42,37 @@ The pink HDPE estimate is approximately 297 m for Section B. Individual HDPE dis
 5. Under **Materials & Stock**, review quantities and prices, confirm matching stock and enter quote dates. The original purchase tool shows gross installed costs. The project estimate applies usable stock once per catalog item. Review similar entries before combining them. **Reports** prints the project pack and exports the schedule, estimate or a versioned job backup. Choose cases for print under **Calculations**. Restoring a backup creates a separate project. Reference uploads are held in IndexedDB and must be reattached by filename after restore. The data depends on this browser and site origin.
 6. Select a fitting in the catalog, expand **Part Breakdown** for an installed assembly, or select a fitting marker on the map. Scrub **Separation**, choose a numbered callout, or step through the list. Use **Cutaway** to see internal surfaces. **Escape** returns to the selection. The existing assembly explode and manifold breakdown controls remain independent.
 
+### Review purchasing and actual use
+
+Open **Projects → Materials & Stock**. The project starts in SGD. Choose the currency before quoting. A different currency requires fresh prices. The currency locks on the first approval or project movement.
+
+![Materials Check with a quoted 80 m main, confirmed stock and an approval](docs/materials-check.png)
+
+1. In **Site Layout**, accept measured pipe lengths in metres and link map features to installed components. The bill groups installed parts by SKU. A route and its installed pipe contribute once. Applied variants change installed parts. Trace lengths, drawing estimates, map-only fittings and catalog run counts remain references. Expand a material to inspect the contributing assemblies and routes.
+2. Enter an allowance in metres or whole pieces. Confirm the SKU and quantity of each opening count. For example, 80 m required less 20 m usable leaves 60 m. With 25 m rolls, order three rolls and expect 15 m surplus. SGD 12 per roll gives SGD 36.00. Pricing per metre instead uses the full 75 m delivered. Monetary amounts round per line to two decimals. Zero counts and prices are valid. A blank price is unknown.
+3. **Materials Check** links each issue to its source. **Save draft** records the current calculation even with missing inputs. The priced subtotal includes the priced lines only. Resolve all required checks, then **Approve estimate**. Expand the approval to see the saved revision, line items and assumptions. Later edits leave that approval intact.
+4. Stock is private by default. **Use shared inventory** opts into one pool for projects in this browser and site origin. The first project supplies opening balances. Later joiners retain their private counts and posting history separately. Settle private reservations before switching. Duplicating or restoring makes a separate private copy. A stale tab reloads current data on a save conflict. Review it before retrying.
+5. A reservation reduces free stock. The reserving layout can still use its own reservation. Select the reservation when issuing or releasing it. Use **Return** against the specific issue, **Receipt** for new stock and the total paid, or **Correction** for a signed adjustment with a reason. Once a SKU has movements, correct its balance through the ledger.
+6. **Closeout** compares a chosen approval with posted purchases, costs, issues and returns for that layout. A positive use variance means usage exceeded requirement plus allowance. Save partial or complete checkpoints. Reopening preserves movement IDs. Reports and the workbook use the latest approval for the active layout.
+
+### Exchange stock and supplier data
+
+In **Import spreadsheet**, choose Stock or Quotes. Download the CSV template to get the project's SKUs. Keep the header, remove unused rows and fill in the relevant columns. A single-sheet XLSX can use the same header. In a multi-sheet workbook, name the input sheet **Stock** or **Quotes**.
+
+- Enter quantities and prices as literal decimals up to 1,000,000,000 with up to six decimal places. Use `m` or `pcs`. A `roll` requires a positive size in metres. A `pack` requires a positive whole size in pieces. Counts of rolls, packs and pieces must be whole. Enter a price basis, project currency and quote date in YYYY-MM-DD format.
+- [Review the incoming rows](docs/materials-import.png). Unknown SKUs, incompatible units and invalid values cannot be selected. Changed quotes, repeated SKUs and overlapping counts require explicit confirmation. A matching count ID updates that editable count. A new count for the same SKU adds stock only after confirmation. Choose one quote per SKU. Cancelling leaves existing data intact.
+- Import limits are 4 MiB, 2,000 data rows, 40 columns, 4,096 characters per cell and 128 workbook entries totalling at most 16 MiB expanded. Use UTF-8 CSV or plain XLSX. Remove formulas, external links and macros. Exported text stays literal. Workbook imports check the destination project, layout revision, currency and stock inventory.
+- **Export workbook** produces Bill of Materials, Stock, Quotes, Purchase List, Materials Check and Closeout. Each sheet carries the project and layout IDs, revision, currency, schema and current priced subtotal. **Reports** also provides Schedule CSV, Estimate CSV and the project backup.
+
+### Attach field photos
+
+Select a pipe, valve or fitting in the active layout, or open a stock count. **Take photo** requests the rear camera where supported. **Choose image** works independently of camera access. Use a decodable JPEG, PNG or WebP up to 10 MiB, 8,192 pixels on either side and 32 megapixels. Review the preview, add a note, replace or discard the image, then choose **Save photo**.
+
+[Field photos](docs/materials-photo.png) stay in this browser's IndexedDB. **Overview** retains photos after removing a target and lets you relink them. JSON backups include the photo references, timestamps and notes. Keep the original files and use **Reattach photo** after restoring. Clearing browser data can erase local files and projects.
+
+If a parser endpoint is configured, **Suggest catalog match** asks before sending the selected JPEG preview. A reviewed observation is saved with the photo. Stock quantities and purchases still require separate confirmation. The static build needs no parser or cloud account.
+
+
 ### S2S evidence and limits
 
 | Supplied file | Seeded data | Review required |
@@ -153,6 +184,7 @@ npx playwright install chromium
 npm run test:browser
 npm run test:projects
 npm run test:overview
+npm run test:materials
 ```
 
 The browser checks build the app, serve it at `/Pipes/`, exercise the 3D manifold, test the catalog and diagram fallback, and verify installation, pricing, hydraulic scenarios, custom 3D inspection, mobile review, PDF selection, persistence, duplicate handling and re-import. Live request tests use local fixtures.
