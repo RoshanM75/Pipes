@@ -84,6 +84,8 @@ export type Purchasing = {
   moves?: Movement[]
   shared?: boolean
   retained?: Snapshot
+  privateHistory?: Movement[]
+  copiedOwners?: Record<string, string[]>
   approvals?: Approval[]
   closings?: Closing[]
 }
@@ -165,6 +167,18 @@ export function products(p: Work) {
     'Microdripper',
   ])
     register(slug(name), name, 'pcs', name)
+  for (const v of p.job.stock.catalog ?? []) {
+    if (
+      !v ||
+      !v.sku ||
+      typeof v.sku !== 'string' ||
+      typeof v.label !== 'string' ||
+      !['pcs', 'm'].includes(v.unit) ||
+      (list.has(v.sku) && list.get(v.sku)?.unit !== v.unit)
+    )
+      throw Error('Invalid inventory catalog')
+    register(v.sku, v.label, v.unit, v.label)
+  }
   return list
 }
 export function mapped(list: Map<string, Product>, value: string) {
@@ -229,7 +243,7 @@ export function calculate(required: number, usable: number, unit: Unit, q: Quote
   const value =
     !size || delivered === undefined || price === undefined
       ? undefined
-      : price * (basis === unit ? delivered : delivered / size)
+      : price * (basis === unit ? delivered : count!)
   if (
     value !== undefined &&
     (!Number.isSafeInteger(Math.round(value * 100)) || !Number.isFinite(value))
@@ -245,6 +259,7 @@ export function calculate(required: number, usable: number, unit: Unit, q: Quote
   return { buy, order, basis, size, allowance, price, count, delivered, surplus, cost, errors }
 }
 export const ledger = (p: Work) => p.job.moves ?? []
+export const movements = (p: Work) => [...(p.job.privateHistory ?? []), ...ledger(p)]
 export function remaining(m: Movement, moves: Movement[]) {
   return rounded(
     m.quantity - moves.filter((x) => x.ref === m.id).reduce((n, x) => n + x.quantity, 0),
@@ -360,16 +375,33 @@ export function post(p: Work, m: Movement): Work {
   )
     throw Error('Check the project, layout, currency and SKU')
   checkMovement(m, previous)
-  const next = { ...p, job: { ...p.job, moves: [...moves, m] } }
+  if (p.job.privateHistory?.some((x) => x.id === m.id)) throw Error('Movement ID already used')
+  const entry = products(p).get(m.sku)!
+  const stock = p.job.stock
+  const catalog = stock.catalog ?? []
+  const next = {
+    ...p,
+    job: {
+      ...p.job,
+      stock: catalog.some((v) => v.sku === m.sku)
+        ? stock
+        : { ...stock, catalog: [...catalog, { sku: m.sku, unit: m.unit, label: entry.label }] },
+      moves: [...moves, m],
+    },
+  }
   balance(next, m.sku, m.unit)
   return next
 }
 export function join(p: Work, b: Book): Work {
   if (p.job.shared) return p
   const existing = b.projects.find((x) => x.job.shared)
-  if (existing && ledger(p).length)
+  if (existing && ledger(p).some((m) => m.type === 'Reserve' && remaining(m, ledger(p)) > 0))
+    throw Error('Issue or release outstanding private reservations before switching inventories.')
+  if (!existing && ledger(p).some((m) => m.project !== p.id))
+    throw Error('Choose a project with its own opening counts to start a shared inventory.')
+  if (existing && ledger(p).some((m) => ledger(existing).some((x) => x.id === m.id)))
     throw Error(
-      'This project already has a private ledger. Use a new project for shared stock to retain the original history.',
+      'This copy already contains shared movements. Keep the copy separate to avoid counting them twice.',
     )
   const stock = existing?.job.stock ?? {
     ...p.job.stock,
@@ -383,6 +415,7 @@ export function join(p: Work, b: Book): Work {
       shared: true,
       stock,
       retained: p.job.stock,
+      privateHistory: existing ? movements(p) : p.job.privateHistory,
       files: existing
         ? p.job.files
         : p.job.files.map((f) =>
@@ -537,7 +570,9 @@ export function bill(p: Work) {
       cost: missing ? undefined : calc.cost,
     }
   })
-  const subtotal = money(lines.reduce((n, v) => n + (v.cost ?? 0), 0))
+  const cents = lines.reduce((n, v) => n + Math.round((v.cost ?? 0) * 100), 0)
+  if (!Number.isSafeInteger(cents)) problem('plan', '', 'Check the total of the quoted amounts')
+  const subtotal = cents / 100
   return { lines, checks, subtotal, ready: !checks.some((x) => x.blocking), iso }
 }
 export const materials = (p: Work) => bill(p).lines
@@ -559,6 +594,7 @@ export function approve(p: Work): Work {
       layout: l.id,
       revision: l.rev,
       items: p.items,
+      catalog: [...products(p).values()].map(({ sku, label, unit }) => ({ sku, label, unit })),
       features: l.features,
       stock,
       quotes,
@@ -567,7 +603,7 @@ export function approve(p: Work): Work {
   }
   return { ...p, job: { ...p.job, approvals: [...(p.job.approvals ?? []), approval] } }
 }
-export function reconcile(p: Work, a?: Approval, moves = ledger(p)) {
+export function reconcile(p: Work, a?: Approval, moves = movements(p)) {
   const items = moves.filter((m) => m.project === p.id && m.layout === (a?.layout ?? p.job.active))
   const keys = new Set([...(a?.lines ?? []).map((l) => l.key), ...items.map((m) => m.sku)])
   return [...keys].map((sku) => {
@@ -600,7 +636,7 @@ export function reconcile(p: Work, a?: Approval, moves = ledger(p)) {
 export function closePeriod(p: Work, id: string, status: Closing['status'], note: string): Work {
   const a = p.job.approvals?.find((x) => x.id === id && x.layout === p.job.active)
   if (!a) throw Error('Choose an approved estimate for this layout.')
-  const ids = ledger(p)
+  const ids = movements(p)
     .filter((x) => x.project === p.id && x.layout === a.layout)
     .map((x) => x.id)
   const previous = p.job.closings?.filter((c) => c.approval === id).at(-1)
@@ -630,20 +666,33 @@ export function validatePurchasing(p: Work) {
     throw Error('Invalid project settings')
   const list = products(p)
   const prior = new Map<string, Movement>()
-  const keys = new Map<string, Unit>()
-  for (const m of ledger(p)) {
-    checkMovement(m, prior)
-    if (
-      m.project === p.id &&
-      (!j.layouts.some((l) => l.id === m.layout) || m.currency !== currency(p))
-    )
-      throw Error('Invalid movement scope')
-    if ((list.get(m.sku)?.unit ?? keys.get(m.sku) ?? m.unit) !== m.unit)
-      throw Error('Invalid base unit')
-    prior.set(m.id, m)
-    keys.set(m.sku, m.unit)
+  if (j.privateHistory?.length && !j.retained) throw Error('Missing prior inventory')
+  for (const [stock, entries] of [
+    [j.retained, j.privateHistory ?? []],
+    [j.stock, ledger(p)],
+  ] as const) {
+    if (!stock) continue
+    const keys = new Map<string, Unit>(),
+      local = new Map<string, Movement>()
+    if (!Array.isArray(entries)) throw Error('Invalid stock history')
+    for (const m of entries) {
+      checkMovement(m, local)
+      if (prior.has(m.id)) throw Error('Repeated movement ID')
+      if (m.project !== p.id && !j.shared && !j.copiedOwners?.[m.project]?.includes(m.layout))
+        throw Error('Unknown movement project')
+      local.set(m.id, m)
+      if (
+        m.project === p.id &&
+        (!j.layouts.some((l) => l.id === m.layout) || m.currency !== currency(p))
+      )
+        throw Error('Invalid movement scope')
+      if ((stock.catalog?.find((v) => v.sku === m.sku)?.unit ?? list.get(m.sku)?.unit) !== m.unit)
+        throw Error('Invalid base unit')
+      prior.set(m.id, m)
+      keys.set(m.sku, m.unit)
+    }
+    for (const [k, u] of keys) balances(stock.rows, entries, k, u, p.id, j.active)
   }
-  for (const [k, u] of keys) balance(p, k, u)
   for (const q of Object.values(j.quotes))
     if (Object.values(q).some((x) => typeof x !== 'string')) throw Error('Invalid quote')
   const unique = new Set<string>()
@@ -676,7 +725,7 @@ export function validatePurchasing(p: Work) {
         active: d.layout,
         layouts: [frozen],
         currency: a.currency,
-        stock: d.stock,
+        stock: { ...d.stock, catalog: d.catalog ?? d.stock.catalog },
         quotes: d.quotes,
         moves: d.moves,
       },
@@ -713,11 +762,17 @@ export function protectHistory(old: Book, next: Book) {
     const after = next.projects.find((x) => x.id === p.id)
     if (!after) throw Error('Archive the project to retain its history.')
     for (const key of ['approvals', 'closings', 'moves'] as const) {
-      const before = p.job[key] ?? [],
-        updated = after.job[key] ?? []
+      const before = key === 'moves' ? movements(p) : (p.job[key] ?? []),
+        updated = key === 'moves' ? movements(after) : (after.job[key] ?? [])
       if (JSON.stringify(before) !== JSON.stringify(updated.slice(0, before.length)))
         throw Error('This would replace posted history.')
     }
+    if (
+      !p.job.shared &&
+      after.job.shared &&
+      JSON.stringify(after.job.retained) === JSON.stringify(p.job.stock)
+    )
+      continue
     const locked = new Set(ledger(p).map((m) => m.sku))
     const counts = (v: Work) =>
       JSON.stringify(v.job.stock.rows.filter((r) => r.accepted && locked.has(r.sku)))

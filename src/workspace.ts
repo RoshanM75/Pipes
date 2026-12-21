@@ -118,7 +118,12 @@ export type Stock = {
   accepted: boolean
   combined: boolean
 }
-export type Snapshot = { id: string; date: string; rows: Stock[] }
+export type Snapshot = {
+  id: string
+  date: string
+  rows: Stock[]
+  catalog?: { sku: string; unit: 'm' | 'pcs'; label: string }[]
+}
 export type Attachment = { id: string; name: string; missing?: boolean; photo?: Photo }
 export type Result = {
   id: string
@@ -206,6 +211,7 @@ export function duplicate(p: Work, name = p.name + ' copy') {
   clone.job.history.forEach((r) => (r.project = clone.id))
   // Copies have a private, independent ledger. Preserve attribution on historical entries.
   clone.job.shared = false
+  if (p.job.shared) rememberOwners(clone, p.id)
   clone.job.stock.id = uid()
   for (const f of clone.job.files)
     if (f.photo) {
@@ -213,7 +219,8 @@ export function duplicate(p: Work, name = p.name + ' copy') {
       if (f.photo.kind === 'stock' && f.photo.container === p.job.stock.id)
         f.photo.container = clone.job.stock.id
     }
-  for (const m of clone.job.moves ?? []) if (m.project === p.id) m.project = clone.id
+  for (const m of [...(clone.job.moves ?? []), ...(clone.job.privateHistory ?? [])])
+    if (m.project === p.id) m.project = clone.id
   for (const a of clone.job.approvals ?? []) {
     a.project = clone.id
     const data = JSON.parse(a.inputs)
@@ -460,10 +467,21 @@ export function backup(p: Work) {
     2,
   )
 }
+function rememberOwners(p: Work, original: string) {
+  const owners = new Map<string, Set<string>>()
+  for (const m of [...(p.job.moves ?? []), ...(p.job.privateHistory ?? [])])
+    if (m.project !== original) {
+      const ids = owners.get(m.project) ?? new Set<string>()
+      ids.add(m.layout)
+      owners.set(m.project, ids)
+    }
+  p.job.copiedOwners = Object.fromEntries([...owners].map(([id, ids]) => [id, [...ids]]))
+}
 export function restore(text: string) {
   const data = JSON.parse(text)
   if (data?.version !== 1 || data.format !== 'pipes.job' || !data.project?.job)
     throw Error('Expected a Pipes job backup v1')
+  if (data.project.job.shared === true) rememberOwners(data.project, data.project.id)
   data.project.job.shared = false
   const p = loadBook(
     JSON.stringify({ version: 1, active: data.project.id, projects: [data.project] }),
@@ -557,21 +575,27 @@ export function loadBook(raw: string | null): Book {
       throw Error('Invalid workspace version')
     strings(j, 'address client notes site start end status')
     for (const rows of [j.layouts, j.files, j.stock.rows, j.history]) unique(rows)
-    strings(j.stock, 'id date')
+
     for (const f of j.files) {
       strings(f, 'name')
       validateFile(p, f)
     }
-    for (const r of j.stock.rows) {
-      strings(r, 'sku name file')
-      if (
-        (r.accepted && !r.sku) ||
-        (r.quantity === null ? r.accepted : !Number.isFinite(r.quantity) || r.quantity < 0) ||
-        !Number.isInteger(r.page) ||
-        typeof r.accepted !== 'boolean' ||
-        typeof r.combined !== 'boolean'
-      )
-        throw Error('Invalid stock')
+    for (const snapshot of [j.stock, j.retained]) {
+      if (snapshot === undefined) continue
+      strings(snapshot, 'id date')
+      unique(snapshot.rows)
+      if (!snapshot.id.trim()) throw Error('Missing inventory ID')
+      for (const r of snapshot.rows) {
+        strings(r, 'sku name file')
+        if (
+          (r.accepted && !r.sku) ||
+          (r.quantity === null ? r.accepted : !Number.isFinite(r.quantity) || r.quantity < 0) ||
+          !Number.isInteger(r.page) ||
+          typeof r.accepted !== 'boolean' ||
+          typeof r.combined !== 'boolean'
+        )
+          throw Error('Invalid stock')
+      }
     }
     if (!record(j.quotes) || !record(j.reviews)) throw Error('Missing project records')
     for (const v of Object.values(j.quotes)) strings(v, 'price date')

@@ -4,6 +4,7 @@ import {
   currency,
   products,
   ledger,
+  movements,
   terms,
   packFor,
   balance,
@@ -77,7 +78,7 @@ export const closeHeads = [
 export const closeRows = (
   p: Work,
   a = p.job.approvals?.filter((v) => v.layout === p.job.active).at(-1),
-  moves = ledger(p),
+  moves = movements(p),
 ) =>
   reconcile(p, a, moves).map((r) => [
     r.sku,
@@ -175,7 +176,7 @@ export function sheets(p: Work): Record<string, Table> {
           sku,
           q.label ?? item?.label ?? sku,
           q.unit ?? item?.unit ?? '',
-          amount(q.pack, item?.unit ?? 'm', true) ?? q.pack ?? '',
+          q.unit === item?.unit ? '' : (amount(q.pack, item?.unit ?? 'm', true) ?? q.pack ?? ''),
           q.basis ?? item?.unit ?? '',
           q.currency ?? iso,
           q.supplier ?? '',
@@ -201,7 +202,7 @@ export function sheets(p: Work): Record<string, Table> {
         ...r,
         a?.id ?? '',
         a?.revision ?? '',
-        ledger(p)
+        movements(p)
           .filter((m) => m.project === p.id && m.layout === l.id && m.sku === r[0])
           .map((m) => m.id)
           .join(', '),
@@ -285,10 +286,11 @@ export function inspect(p: Work, kind: Kind, grid: string[][]) {
     if (
       m[3] !== p.id ||
       m[7] !== p.job.active ||
+      m[9] !== String(active(p).rev) ||
       m[11] !== currency(p) ||
       (kind === 'Stock' && m[13] !== p.job.stock.id)
     )
-      throw Error('This export belongs to another project, layout, currency or inventory.')
+      throw Error('This export belongs to another project, layout revision, currency or inventory.')
   }
   const names = grid[start]?.map((n) => n.trim().toLowerCase()) ?? []
   if (
@@ -331,7 +333,10 @@ export function inspect(p: Work, kind: Kind, grid: string[][]) {
       const base = item.unit,
         grouped = unit === packFor(base)
       if (unit !== base && !grouped) r.error = 'Incompatible unit'
-      else if ((grouped && !amount(pack, base, true)) || (!grouped && pack && Number(pack) !== 1))
+      else if (
+        (grouped && !amount(pack, base, true)) ||
+        (!grouped && pack && amount(pack, base, true) !== 1)
+      )
         r.error = 'Invalid pack size'
       else if (kind === 'Stock') {
         const count = amount(read('quantity'), grouped ? 'pcs' : base)

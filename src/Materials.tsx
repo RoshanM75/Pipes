@@ -12,6 +12,7 @@ import {
   currency,
   currencies,
   ledger,
+  movements,
   remaining,
   post,
   products,
@@ -26,7 +27,7 @@ import {
   type Product,
   type Material,
 } from './purchasing'
-import { stockImage, alternatives } from './sources'
+import { stockImage, alternatives, ldpe } from './sources'
 import { resolve } from './system'
 import { measured } from './routing'
 import './materials.css'
@@ -86,7 +87,7 @@ function LineTable({
         'Subtotal',
       ]}
       rows={lines.map((r) => [
-        <div>
+        <div className="line-details">
           <b>{r.label}</b>
           <small className="sku">{r.key}</small>
           {!report && (
@@ -180,7 +181,13 @@ function QuoteEditor({ p, save, product }: { product: Product } & Edit) {
           <select
             aria-label={'Purchase unit ' + sku}
             value={order}
-            onChange={(e) => patch({ unit: e.target.value, basis: e.target.value })}
+            onChange={(e) =>
+              patch({
+                unit: e.target.value,
+                basis: e.target.value,
+                pack: e.target.value === unit ? '' : (q.pack ?? ''),
+              })
+            }
           >
             {choices.map((c) => (
               <option key={c}>{c}</option>
@@ -268,10 +275,21 @@ function StockTable({ p, save, report, book }: Context) {
     save({ ...p, job: { ...j, stock: { ...stock, rows } } })
     tell(next.accepted ? 'Accepted ' + next.name : 'Count pending confirmation')
   }
+  const balances = [
+    ...new Set([
+      ...stock.rows.filter((v) => v.accepted).map((v) => v.sku),
+      ...ledger(p).map((v) => v.sku),
+    ]),
+  ].flatMap((sku) => {
+    const item = list.get(sku)
+    if (!item) return []
+    const b = balance(p, sku, item.unit)
+    return [[sku, item.unit, b.onHand, b.reserved, b.free, b.own, b.available]]
+  })
   const lock = (r: Stock) => ledger(p).some((m) => m.sku === r.sku)
   return (
     <>
-      <h3>{j.shared ? 'Shared inventory' : 'Project stock'} · opening counts</h3>
+      <h3 id="stock-">{j.shared ? 'Shared inventory' : 'Project stock'} · opening counts</h3>
       <p>
         {stock.date || 'Undated'} · {stock.id}. Only confirmed counts enter the balance. Once a
         movement is posted, use a correction for that SKU.
@@ -331,7 +349,7 @@ function StockTable({ p, save, report, book }: Context) {
                     shared
                       ? 'Use shared balances from ' +
                           shared.name +
-                          '? Your current counts are retained separately and will not be added.'
+                          '? Private counts and movements will be archived. Only shared balances will be available for new movements.'
                       : 'Start shared inventory with these opening counts? Projects that join can record movements.',
                   )
                 )
@@ -357,6 +375,20 @@ function StockTable({ p, save, report, book }: Context) {
           )}
           <span role="status">{message}</span>
         </div>
+      )}
+      {balances.length > 0 && (
+        <Grid
+          heads={[
+            'SKU',
+            'Unit',
+            'On hand',
+            'Reserved',
+            'Available',
+            'Reserved here',
+            'Usable here',
+          ]}
+          rows={balances}
+        />
       )}
       <Grid
         heads={['Source', 'Original label', 'Quantity', 'SKU match', 'Status']}
@@ -531,7 +563,7 @@ function MovementForm({ p, save }: Edit) {
     }
   }
   return (
-    <section className="box move-form">
+    <section className="box move-form" id="movement">
       <div className="job-row">
         <PackagePlus size={19} />
         <b>Stock movement</b>
@@ -616,7 +648,7 @@ export function Closeout({ p, save, report }: Context) {
   const [selected, select] = useState(''),
     [note, set] = useState('')
   const a = approvals.find((v) => v.id === selected) ?? approvals.at(-1)
-  const moves = ledger(p),
+  const moves = movements(p),
     records = p.job.closings?.filter((c) => c.approval === a?.id) ?? []
   return (
     <>
@@ -691,6 +723,12 @@ export function Closeout({ p, save, report }: Context) {
         <>
           <MovementForm p={p} save={save} />
           <h3>Movement history</h3>
+          {!!p.job.privateHistory?.length && (
+            <p>
+              Includes {p.job.privateHistory.length} archived private movements. Only current
+              inventory entries can be issued or returned.
+            </p>
+          )}
           <Grid
             heads={[
               'Date',
@@ -707,7 +745,7 @@ export function Closeout({ p, save, report }: Context) {
               .reverse()
               .map((m) => [
                 m.time,
-                m.type,
+                m.type + (p.job.privateHistory?.includes(m) ? ' · private archive' : ''),
                 m.sku,
                 m.quantity + ' ' + m.unit,
                 m.cost === undefined ? '' : m.currency + ' ' + fmt(m.cost),
@@ -813,15 +851,38 @@ export function Materials({ p, save, report = false, book, jump }: Context) {
           <label>
             Currency
             <select
-              disabled={!!j.approvals?.length || ledger(p).some((m) => m.project === p.id)}
+              disabled={!!j.approvals?.length || movements(p).some((m) => m.project === p.id)}
               value={iso}
-              onChange={(e) => save({ ...p, job: { ...j, currency: e.target.value } })}
+              onChange={(e) =>
+                save({
+                  ...p,
+                  job: {
+                    ...j,
+                    currency: e.target.value,
+                    quotes: Object.fromEntries(
+                      Object.entries(j.quotes).map(([k, q]) => [k, { currency: iso, ...q }]),
+                    ),
+                  },
+                })
+              }
             >
               {currencies.map((v) => (
                 <option key={v}>{v}</option>
               ))}
             </select>
           </label>
+          <button
+            className="secondary"
+            onClick={() => document.getElementById('stock-')?.scrollIntoView({ block: 'start' })}
+          >
+            Opening counts · {j.stock.rows.length}
+          </button>
+          <button
+            className="secondary"
+            onClick={() => document.getElementById('movement')?.scrollIntoView({ block: 'center' })}
+          >
+            Record movement
+          </button>
         </div>
       )}
       {!report && <Exchange p={p} save={save} />}
@@ -843,6 +904,19 @@ export function Materials({ p, save, report = false, book, jump }: Context) {
               {l.page ? 'Source estimate · ' + alternatives[l.page - 1]?.hdpe + ' HDPE' : ''}{' '}
               Catalog run counts are illustrative.
             </p>
+            {l.page > 0 && alternatives[l.page - 1] && (
+              <>
+                <p>
+                  {['Ball valves', 'Quick-action valves', 'Tees', 'Elbows']
+                    .map((k, i) => k + ' · ' + alternatives[l.page - 1].counts[i])
+                    .join(' / ')}
+                </p>
+                <p>
+                  LDPE · ~900 m · {ldpe.map((s, i) => 'S' + (i + 1) + ' · ' + s).join(' / ')}. Check
+                  S4 before use.
+                </p>
+              </>
+            )}
             {p.items.map((i) => (
               <p key={i.id}>
                 {resolve(i).title} · {resolve(i).runs} catalog runs

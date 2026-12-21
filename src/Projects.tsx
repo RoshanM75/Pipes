@@ -121,7 +121,7 @@ export function Projects({
       const el = document.getElementById(c.kind + '-' + c.id)
       el?.scrollIntoView({ block: 'center' })
       el?.closest('tr,section')
-        ?.querySelector<HTMLElement>('input:not(:disabled),select:not(:disabled)')
+        ?.querySelector<HTMLElement>('input:not([type=file]):not(:disabled),select:not(:disabled)')
         ?.focus({ preventScroll: true })
     })
   }

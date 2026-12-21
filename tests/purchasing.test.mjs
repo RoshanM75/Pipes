@@ -208,3 +208,46 @@ test('legacy mappings migrate without rewriting source rows or accepting unmatch
   assert.equal(bill(next).lines[0].available, 20)
   assert.match(raw, /inlet pipe/)
 })
+test('joining a live inventory preserves the earlier private ledger and never adds private balances', async () => {
+  const { protectHistory, movements } = await import('../src/purchasing.ts')
+  const a = example()
+  let other = approve(example())
+  other = post(other, move(other, 'Receipt', 3, '', { cost: 7 }))
+  other = post(other, move(other, 'Issue', 1))
+  other = closePeriod(other, other.job.approvals[0].id, 'Partial', 'front')
+  let book = { active: a.id, version: 1, projects: [a, other] }
+  book = replaceWork(book, join(a, book))
+  book.active = other.id
+  assert.throws(() => join(post(other, move(other, 'Reserve', 1)), book))
+  const combined = join(other, book)
+  const updated = replaceWork(book, combined)
+  protectHistory(book, updated)
+  assert.equal(balance(combined, sku, 'm').onHand, 20)
+  assert.equal(combined.job.privateHistory.length, 2)
+  assert.equal(combined.job.retained.id, other.job.stock.id)
+  const after = post(combined, move(combined, 'Issue', 2))
+  const reloaded = loadBook(JSON.stringify(replaceWork(updated, after))).projects[1]
+  assert.equal(movements(reloaded).length, 3)
+  assert.equal(reconcile(reloaded, reloaded.job.approvals[0])[0].issued, 3)
+  assert.equal(balance(reloaded, sku, 'm').onHand, 18)
+  assert.equal(restore(backup(reloaded)).job.closings.length, 1)
+  const silent = structuredClone(updated)
+  silent.projects[1].job.privateHistory[0].quantity = 999
+  assert.throws(() => protectHistory(updated, silent))
+})
+test('movement scope, stock replay and historical totals are validated on restore', () => {
+  const p = approve(example())
+  const v = post(p, move(p, 'Issue', 1))
+  for (const edit of [
+    { project: 'fake' },
+    { layout: 'fake' },
+    { quantity: 200 },
+    { sku: 'fantasy' },
+    { unit: 'pcs' },
+    { ref: 'random' },
+  ]) {
+    const bad = JSON.parse(backup(v))
+    Object.assign(bad.project.job.moves[0], edit)
+    assert.throws(() => restore(JSON.stringify(bad)))
+  }
+})

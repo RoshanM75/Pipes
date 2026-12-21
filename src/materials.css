@@ -243,3 +243,34 @@
     padding: 10px;
   }
 }
+
+.job .line-details {
+  min-width: 145px;
+}
+.job .line-details .text-link {
+  text-align: left;
+}
+.job .grid-scroll:has(.line-details) th {
+  position: sticky;
+  top: 0;
+}
+.job .photos .evidence-item {
+  min-width: 0;
+}
+.job .move-form span,
+.job #stock- + p {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .job-tabs button:last-child {
+    margin-left: 0;
+  }
+  .job .line-details {
+    min-width: 132px;
+  }
+}
+@media print {
+  .job .line-details {
+    min-width: 0;
+  }
+}

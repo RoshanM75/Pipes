@@ -2,7 +2,9 @@ import { workbook } from '../src/excel.ts'
 import { headers } from '../src/exchange.ts'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
-import { preview } from 'vite'
+import { preview, createServer } from 'vite'
+import { notesPlan, documentFor } from '../src/importSchema.ts'
+import { unzipSync, zipSync, strToU8, strFromU8 } from 'fflate'
 import { projectKey } from '../src/system.ts'
 import { active, newWork } from '../src/workspace.ts'
 import { feature } from '../src/traces.ts'
@@ -115,6 +117,34 @@ try {
     modified(0, 'HDPE-25MM'),
   ]
   const fixture = Buffer.from(workbook({ Quotes: data }))
+  const parts = unzipSync(fixture)
+  const xml = parts['xl/worksheets/sheet1.xml']
+  const formula = strToU8(strFromU8(xml).replace('<v>13</v>', '<f>1+12</f><v>13</v>'))
+  await upload(
+    'calculated.xlsx',
+    Buffer.from(zipSync({ ...parts, 'xl/worksheets/sheet1.xml': formula })),
+  )
+  await job.getByText(/Formulas are not supported/).waitFor()
+  await upload(
+    'macro.xlsx',
+    Buffer.from(zipSync({ ...parts, 'xl/vbaProject.bin': new Uint8Array() })),
+  )
+  await job.getByText(/Unsupported, duplicate or oversized/).waitFor()
+  await upload(
+    'links.xlsx',
+    Buffer.from(
+      zipSync({
+        ...parts,
+        'xl/_rels/workbook.xml.rels': strToU8(
+          strFromU8(parts['xl/_rels/workbook.xml.rels']).replace(
+            'Target=',
+            'TargetMode="External" Target=',
+          ),
+        ),
+      }),
+    ),
+  )
+  await job.getByText(/Remove external links/).waitFor()
   await upload('quotes.xlsx', fixture)
   await job
     .getByText(/Duplicate in file/)
@@ -129,6 +159,7 @@ try {
     .first()
     .waitFor()
   await job.getByText('Incompatible unit', { exact: true }).first().waitFor()
+  await job.locator('.exchange').scrollIntoViewIfNeeded()
   await shot('preview')
   await click('Cancel import')
   const current = async () => (await state()).projects[0].job
@@ -257,8 +288,76 @@ try {
     .waitFor({ timeout: 6000 })
   assert.equal((await state()).projects[0].job.moves.length, 5)
   await stale.close()
-  assert.deepEqual(errors, [])
   console.log('Stale-tab stock update rejected and reloaded')
+  await nav('Reports')
+  const backup = page.waitForEvent('download')
+  await click('Project backup')
+  const json = await (await backup).path()
+  await nav('Projects')
+  await job.getByLabel('Restore a v1 backup', { exact: false }).setInputFiles(json)
+  const reattach = job.getByLabel('Reattach photo')
+  await reattach.first().waitFor()
+  assert.equal(await reattach.count(), 2)
+  page.once('dialog', (d) => d.accept())
+  await reattach.first().setInputFiles(imageFile)
+  await btn('View photo').waitFor()
+  assert.equal(await reattach.count(), 1)
+  const recovered = (await state()).projects.at(-1)
+  assert.equal(recovered.job.moves.length, 5)
+  assert.equal(recovered.job.approvals[0].subtotal, 36)
+  assert.equal(recovered.job.files[0].photo.project, recovered.id)
+  assert.equal(recovered.job.files[1].photo.container, recovered.job.stock.id)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await nav('Materials Check')
+  await shot('mobile')
+  for (const name of ['Materials Check', 'Materials & Stock', 'Closeout', 'Overview']) {
+    await nav(name)
+    const view = await job.locator('.job-body').evaluate((el) => [el.scrollWidth, el.clientWidth])
+    assert.ok(view[0] <= view[1] + 2, name + ' has horizontal overflow ' + view)
+  }
+  const dev = await createServer({
+    server: { host: '127.0.0.1', port: 0 },
+    define: { 'import.meta.env.VITE_PIPING_ENDPOINT': JSON.stringify('/api/parse') },
+  })
+  try {
+    await dev.listen()
+    await page.setViewportSize({ width: 1260, height: 820 })
+    const requests = []
+    await page.route('**/api/parse', async (route) => {
+      requests.push(route.request().postDataJSON())
+      await route.fulfill({ json: documentFor(notesPlan('20 mm pipe → 20 mm elbow')) })
+    })
+    await page.goto(dev.resolvedUrls.local[0])
+    await click('Projects', page.locator('header > nav'))
+    await nav('Site Layout')
+    await selectElbow()
+    await picker.setInputFiles(imageFile)
+    page.once('dialog', (d) => d.dismiss())
+    await click('Suggest catalog match')
+    assert.equal(requests.length, 0)
+    page.once('dialog', (d) => d.accept())
+    await click('Suggest catalog match')
+    await input('Suggested label').first().fill('Reviewed coupling')
+    assert.equal(requests.length, 1)
+    assert.ok(requests[0].image.startsWith('data:image/jpeg;base64,'))
+    assert.deepEqual(Object.keys(requests[0]).sort(), ['image', 'page'])
+    assert.equal((await current()).files.length, 0)
+    await click('Accept observation')
+    await click('Save photo')
+    await job
+      .locator('.evidence-item')
+      .getByText(/Reviewed coupling/)
+      .waitFor()
+    assert.equal((await current()).stock.rows.length, 0)
+    assert.equal((await current()).files[0].photo.match.label, 'Reviewed coupling')
+    console.log(
+      'Parser fixture required consent, sent one JPEG and saved only the accepted observation',
+    )
+  } finally {
+    await dev.close()
+  }
+  assert.deepEqual(errors, [])
+  console.log('Approval, movement and photo backup restore, reattachment and mobile views passed')
 } finally {
   await browser.close()
   await server.close()

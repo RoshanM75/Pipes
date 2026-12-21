@@ -15,6 +15,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          if (id.includes('/lucide-react/')) return 'icons'
           if (id.includes('/three/build/three.core')) return 'geometry'
           if (id.includes('/three/build/')) return 'webgl'
           if (id.includes('/react-dom/')) return 'react-dom'
