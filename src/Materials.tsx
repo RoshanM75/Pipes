@@ -1,3 +1,4 @@
+import { Photos } from './Photos'
 import { closeHeads, closeRows } from './exchange'
 import { Exchange } from './ExchangeUI'
 import { useRef, useState } from 'react'
@@ -371,6 +372,28 @@ function StockTable({ p, save, report, book }: Context) {
                 </a>
               ) : (
                 r.file
+              )}
+              {!report && (
+                <Photos
+                  key={p.id + stock.id + r.id}
+                  p={p}
+                  save={save}
+                  link={{ kind: 'stock', container: stock.id, target: r.id }}
+                />
+              )}
+              {edit && !r.accepted && (
+                <button
+                  className="text-link"
+                  onClick={() => {
+                    if (confirm('Remove this pending count? Photos will stay in Overview.'))
+                      save({
+                        ...p,
+                        job: { ...j, stock: { ...stock, rows: stock.rows.filter((x) => x !== r) } },
+                      })
+                  }}
+                >
+                  Remove count
+                </button>
               )}
             </div>,
             edit ? (

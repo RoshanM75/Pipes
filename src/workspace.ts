@@ -1,3 +1,4 @@
+import { validateFile, type Photo } from './evidence.ts'
 import { trace } from './traces.ts'
 import { path, warnings } from './routing.ts'
 import {
@@ -118,7 +119,7 @@ export type Stock = {
   combined: boolean
 }
 export type Snapshot = { id: string; date: string; rows: Stock[] }
-export type Attachment = { id: string; name: string; missing?: boolean }
+export type Attachment = { id: string; name: string; missing?: boolean; photo?: Photo }
 export type Result = {
   id: string
   project: string
@@ -206,6 +207,12 @@ export function duplicate(p: Work, name = p.name + ' copy') {
   // Copies have a private, independent ledger. Preserve attribution on historical entries.
   clone.job.shared = false
   clone.job.stock.id = uid()
+  for (const f of clone.job.files)
+    if (f.photo) {
+      f.photo.project = clone.id
+      if (f.photo.kind === 'stock' && f.photo.container === p.job.stock.id)
+        f.photo.container = clone.job.stock.id
+    }
   for (const m of clone.job.moves ?? []) if (m.project === p.id) m.project = clone.id
   for (const a of clone.job.approvals ?? []) {
     a.project = clone.id
@@ -442,7 +449,13 @@ export function csv(rows: (string | number)[][]) {
 }
 export function backup(p: Work) {
   return JSON.stringify(
-    { format: 'pipes.job', version: 1, project: p, reattach: p.job.files.map((f) => f.name) },
+    {
+      format: 'pipes.job',
+      version: 1,
+      project: p,
+      filesIncluded: false,
+      reattach: p.job.files.map((f) => f.name),
+    },
     null,
     2,
   )
@@ -545,7 +558,10 @@ export function loadBook(raw: string | null): Book {
     strings(j, 'address client notes site start end status')
     for (const rows of [j.layouts, j.files, j.stock.rows, j.history]) unique(rows)
     strings(j.stock, 'id date')
-    for (const f of j.files) strings(f, 'name')
+    for (const f of j.files) {
+      strings(f, 'name')
+      validateFile(p, f)
+    }
     for (const r of j.stock.rows) {
       strings(r, 'sku name file')
       if (

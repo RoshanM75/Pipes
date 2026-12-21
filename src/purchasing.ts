@@ -383,6 +383,13 @@ export function join(p: Work, b: Book): Work {
       shared: true,
       stock,
       retained: p.job.stock,
+      files: existing
+        ? p.job.files
+        : p.job.files.map((f) =>
+            f.photo?.kind === 'stock' && f.photo.container === p.job.stock.id
+              ? { ...f, photo: { ...f.photo, container: stock.id } }
+              : f,
+          ),
       moves: existing ? ledger(existing) : ledger(p),
     },
   }

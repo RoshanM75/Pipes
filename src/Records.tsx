@@ -263,6 +263,7 @@ export function packFiles(p: Work) {
       >
         Project backup
       </button>
+      <small>Backup keeps photo links and notes. Reattach original files after restore.</small>
     </div>
   )
 }

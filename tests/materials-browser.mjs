@@ -182,6 +182,67 @@ try {
   console.log(
     'Draft, estimate approval, consistent report, receipt, reservation, issue, return and closeout passed',
   )
+  await nav('Site Layout')
+  const selectElbow = async () => job.getByLabel('Feature or route').selectOption('elbow')
+  await selectElbow()
+  const imageFile = 'public/site/plan/station.webp'
+  const picker = input('Image file')
+  assert.equal(await input('Rear camera').getAttribute('capture'), 'environment')
+  assert.equal(await picker.getAttribute('capture'), null)
+  await picker.setInputFiles({
+    name: 'bad.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from('<svg/>'),
+  })
+  await job.getByText(/Choose a JPEG/).waitFor()
+  await picker.setInputFiles({
+    name: 'bad.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('text'),
+  })
+  await job.getByText(/does not match its type/).waitFor()
+  const addPhoto = async (caption) => {
+    const chooser = page.waitForEvent('filechooser')
+    await click('Choose image')
+    await (await chooser).setFiles(imageFile)
+    await input('Photo note').fill(caption)
+    await click('Save photo')
+    await job.locator('.evidence-item').getByText(caption, { exact: true }).waitFor()
+  }
+  await picker.setInputFiles(imageFile)
+  await btn('Retake').waitFor()
+  await click('Discard')
+  assert.equal((await current()).files.length, 0)
+  await addPhoto('Mapped elbow')
+  await nav('Materials & Stock')
+  await addPhoto('Stock evidence')
+  await page.reload()
+  await click('Projects', page.locator('header > nav'))
+  await nav('Site Layout')
+  await selectElbow()
+  await job.getByText('Mapped elbow', { exact: true }).waitFor()
+  await click('View photo')
+  await job.locator('.evidence-item img').waitFor()
+  await shot('evidence')
+  await nav('Materials & Stock')
+  await job.getByText('Stock evidence', { exact: true }).waitFor()
+  await click('View photo')
+  await job.locator('.evidence-item img').waitFor()
+  const refs = (await current()).files
+  assert.equal(refs[0].photo.target, 'elbow')
+  assert.equal(refs[1].photo.target, (await current()).stock.rows[0].id)
+  await nav('Site Layout')
+  await selectElbow()
+  await click('Remove feature')
+  await nav('Overview')
+  await job.getByText('Unlinked photo', { exact: true }).waitFor()
+  page.once('dialog', (d) => d.accept())
+  await job.locator('.evidence-item').first().locator('select').selectOption({ index: 1 })
+  await job.getByText('Map · Supply', { exact: true }).waitFor()
+  await nav('Closeout')
+  console.log(
+    'Invalid files, picker, discard, photos, reload, IndexedDB readback and orphan relinking passed',
+  )
   const stale = await context.newPage()
   await stale.goto(url)
   await click('Projects', stale.locator('header > nav'))

@@ -1,3 +1,4 @@
+import { Photos } from './Photos'
 import { Breakdown } from './Breakdown'
 import { mappedPart } from './breakdown'
 import { useState } from 'react'
@@ -506,6 +507,14 @@ export function SitePlan({ p, save, system, focus, pick }: Props) {
                     {f.id} · {f.kind} · {f.origin} · {f.status}
                   </small>
                   <p>{position(l, f.points[0])}</p>
+                  {site && !area(f) && (
+                    <Photos
+                      p={p}
+                      save={save}
+                      key={p.id + l.id + f.id}
+                      link={{ kind: 'map', container: l.id, target: f.id }}
+                    />
+                  )}
                   {line(f) && (
                     <>
                       <b>

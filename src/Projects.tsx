@@ -1,3 +1,4 @@
+import { PhotoGallery } from './Photos'
 import { useState, useRef, useLayoutEffect } from 'react'
 import {
   FolderOpen,
@@ -131,7 +132,7 @@ export function Projects({
     try {
       if (file.size > 60 * 1024 ** 2) throw Error('Maximum reference size is 60 MB.')
       await binary(ref, file)
-      const old = j.files.find((f) => f.name === file.name && f.missing)
+      const old = j.files.find((f) => !f.photo && f.name === file.name && f.missing)
       patch({
         files: old ? j.files.map((f) => (f === old ? ref : f)) : [...j.files, ref],
         layouts: j.layouts.map((x) =>
@@ -273,7 +274,7 @@ export function Projects({
                 </section>
               ))}
             <label>
-              Restore a v1 backup as a separate project
+              Restore a v1 backup as a separate project · reattach local files and photos
               <input
                 type="file"
                 accept=".json"
@@ -377,20 +378,23 @@ export function Projects({
                     }}
                   />
                 </label>
-                {j.files.map((f) => (
-                  <button
-                    key={f.id}
-                    className="text-link"
-                    onClick={() =>
-                      binary(f)
-                        .then((data) => download(f.name, data))
-                        .catch((e) => tell(String(e)))
-                    }
-                  >
-                    {f.missing ? 'Reattach · ' : ''}
-                    {f.name}
-                  </button>
-                ))}
+                {j.files
+                  .filter((f) => !f.photo)
+                  .map((f) => (
+                    <button
+                      key={f.id}
+                      className="text-link"
+                      onClick={() =>
+                        binary(f)
+                          .then((data) => download(f.name, data))
+                          .catch((e) => tell(String(e)))
+                      }
+                    >
+                      {f.missing ? 'Reattach · ' : ''}
+                      {f.name}
+                    </button>
+                  ))}
+                <PhotoGallery {...edit} />
                 <details>
                   <summary>Open review items ({pending.length})</summary>
                   {pending.map((v, i) => (
