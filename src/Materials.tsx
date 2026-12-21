@@ -1,3 +1,5 @@
+import { closeHeads, closeRows } from './exchange'
+import { Exchange } from './ExchangeUI'
 import { useRef, useState } from 'react'
 import { ArrowRight, ClipboardCheck, PackagePlus, CheckCircle2, AlertCircle } from 'lucide-react'
 import { Grid, type Edit } from './Records'
@@ -15,7 +17,6 @@ import {
   packFor,
   balance,
   closePeriod,
-  reconcile,
   join,
   terms,
   type Movement,
@@ -29,53 +30,6 @@ import { resolve } from './system'
 import { measured } from './routing'
 import './materials.css'
 
-export const materialHeads = [
-  'SKU',
-  'Material',
-  'Unit',
-  'Required',
-  'Allowance',
-  'Usable',
-  'Net need',
-  'Order unit',
-  'Size',
-  'Order qty',
-  'Surplus',
-  'Price per',
-  'Price',
-  'Date',
-  'Supplier',
-  'Subtotal',
-  'Currency',
-  'Contributors',
-]
-export function materialRow(r: Material, iso: string) {
-  return [
-    r.key,
-    r.label,
-    r.unit,
-    r.missing ? 'Incomplete' : r.needed,
-    r.allowance ?? '',
-    r.available,
-    r.missing ? '' : r.buy,
-    r.order,
-    r.size ?? '',
-    r.missing ? '' : (r.count ?? ''),
-    r.missing ? '' : (r.surplus ?? ''),
-    r.basis,
-    r.price ?? '',
-    r.date,
-    r.supplier,
-    r.cost ?? '',
-    iso,
-    r.sources
-      .map((s) => s.title + ' · ' + s.item + '/' + s.part + ' ' + s.map.join(','))
-      .join(' | '),
-  ]
-}
-export function amounts(p: Work) {
-  return bill(p).lines.map((r) => materialRow(r, currency(p)))
-}
 type Jump = (c: Check) => void
 type Context = Edit & { jump?: Jump; book?: Book; report?: boolean }
 const fmt = (value?: number) => (value === undefined ? '—' : value.toFixed(2))
@@ -634,39 +588,6 @@ function MovementForm({ p, save }: Edit) {
     </section>
   )
 }
-export const closeHeads = [
-  'SKU',
-  'Unit',
-  'Approved need',
-  'Planned purchase',
-  'Actual purchase',
-  'Planned cost',
-  'Receipt cost',
-  'Issued',
-  'Returned',
-  'Net use',
-  'Use variance',
-  'Cost variance',
-]
-export const closeRows = (
-  p: Work,
-  a = p.job.approvals?.filter((v) => v.layout === p.job.active).at(-1),
-  moves = ledger(p),
-) =>
-  reconcile(p, a, moves).map((r) => [
-    r.sku,
-    r.unit,
-    r.target,
-    r.ordered,
-    r.purchased,
-    r.plannedCost,
-    r.cost,
-    r.issued,
-    r.returned,
-    r.used,
-    r.variance,
-    r.costVariance,
-  ])
 export function Closeout({ p, save, report }: Context) {
   const approvals = (p.job.approvals ?? []).filter((v) => v.layout === p.job.active)
   const [selected, select] = useState(''),
@@ -880,6 +801,7 @@ export function Materials({ p, save, report = false, book, jump }: Context) {
           </label>
         </div>
       )}
+      {!report && <Exchange p={p} save={save} />}
       <LineTable p={p} report={report} jump={jump} />
       {!lines.length && (
         <p>

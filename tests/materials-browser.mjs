@@ -1,3 +1,5 @@
+import { workbook } from '../src/excel.ts'
+import { headers } from '../src/exchange.ts'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { preview } from 'vite'
@@ -73,6 +75,90 @@ try {
   assert.equal((await state()).projects[0].job.approvals[0].subtotal, 36)
   await nav('Reports')
   await job.getByText('Priced subtotal · SGD 36.00', { exact: true }).last().waitFor()
+  const exported = page.waitForEvent('download')
+  await click('Export workbook')
+  const download = await exported,
+    path = await download.path()
+  if (process.env.SHOTS) await download.saveAs('.local/review.xlsx')
+  assert.equal(download.suggestedFilename(), 'Pipes-R2.xlsx')
+  await nav('Materials & Stock')
+  await click('Import spreadsheet')
+  const file = input('CSV or XLSX')
+  const upload = async (name, buffer) =>
+    file.setInputFiles({
+      name,
+      mimeType: name.endsWith('csv')
+        ? 'text/csv'
+        : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer,
+    })
+  await file.setInputFiles({
+    name: 'export.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: await (await import('node:fs/promises')).readFile(path),
+  })
+  await job.getByText('Duplicate · unchanged').waitFor()
+  await input('Import into').selectOption('Quotes')
+  const bytes = await (await import('node:fs/promises')).readFile(path)
+  await upload('export.xlsx', bytes)
+  await job.getByText('Duplicate · unchanged').waitFor()
+  const row = ['HDPE-20MM', 'Store', 'roll', 25, 'roll', 'SGD', 'A', '2026-10-06', 13]
+  const modified = (i, v) => row.map((x, k) => (k === i ? v : x))
+  const data = [
+    headers.Quotes,
+    row,
+    row,
+    modified(0, 'XYZ'),
+    modified(7, '2025-02-29'),
+    modified(2, 'pack'),
+    modified(8, '=1+2'),
+    modified(0, 'HDPE-25MM'),
+  ]
+  const fixture = Buffer.from(workbook({ Quotes: data }))
+  await upload('quotes.xlsx', fixture)
+  await job
+    .getByText(/Duplicate in file/)
+    .first()
+    .waitFor()
+  await job
+    .getByText(/Unknown SKU/)
+    .first()
+    .waitFor()
+  await job
+    .getByText(/Invalid date/)
+    .first()
+    .waitFor()
+  await job.getByText('Incompatible unit', { exact: true }).first().waitFor()
+  await shot('preview')
+  await click('Cancel import')
+  const current = async () => (await state()).projects[0].job
+  assert.equal((await current()).quotes['HDPE-20MM'].price, '12')
+  await click('Import spreadsheet')
+  await upload('bad.csv', Buffer.from('this,is,junk'))
+  await job.getByText(/Check headers/).waitFor()
+  await upload(
+    'quotes.csv',
+    Buffer.from(
+      data
+        .slice(0, 2)
+        .map((r) => r.join(','))
+        .join('\n'),
+    ),
+  )
+  await input('Import row 2').check()
+  assert.ok(await btn('Apply selected rows').isDisabled())
+  await input('Confirm import changes').check()
+  await click('Apply selected rows')
+  await job.getByText('Priced subtotal · SGD 39.00').waitFor()
+  assert.equal((await current()).approvals[0].subtotal, 36)
+  await upload('restore.xlsx', bytes)
+  await input('Import row 3').check()
+  await input('Confirm import changes').check()
+  await click('Apply selected rows')
+  await job.getByText('Priced subtotal · SGD 36.00').waitFor()
+  console.log(
+    'XLSX export and import, mixed workbook preview, CSV cancel, failed and confirmed imports passed',
+  )
   await nav('Closeout')
   const post = async (type, quantity) => {
     await input('Movement').selectOption(type)

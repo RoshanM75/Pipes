@@ -1,4 +1,6 @@
-import { Materials, amounts, materialHeads } from './Materials'
+import { amounts, materialHeads } from './exchange'
+import { ExportWorkbook } from './ExchangeUI'
+import { Materials } from './Materials'
 import { useState } from 'react'
 import {
   active,
@@ -254,6 +256,7 @@ export function packFiles(p: Work) {
       >
         Estimate CSV
       </button>
+      <ExportWorkbook p={p} />
       <button
         className="secondary"
         onClick={() => download('pipes-project.json', backup(p), 'application/json')}

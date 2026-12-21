@@ -20,6 +20,7 @@
     "@react-three/drei": "^10.7.7",
     "@react-three/fiber": "^9.4.0",
     "ajv": "^8.20.0",
+    "fflate": "^0.8.4",
     "jpeg-js": "^0.4.4",
     "lucide-react": "^0.577.0",
     "pdfjs-dist": "^6.5.438",
