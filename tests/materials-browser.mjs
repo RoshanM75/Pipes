@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+import { preview } from 'vite'
+import { projectKey } from '../src/system.ts'
+import { active, newWork } from '../src/workspace.ts'
+import { feature } from '../src/traces.ts'
+import { accept } from '../src/routing.ts'
+
+const server = await preview({ base: '/Pipes/', preview: { host: '127.0.0.1', port: 0 } })
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+try {
+  const context = await browser.newContext()
+  const errors = []
+  context.on('weberror', (e) => errors.push(e.error().message))
+  let p = newWork('East terrace')
+  const f = feature(
+    'HDPE main',
+    [
+      [250, 100],
+      [450, 350],
+    ],
+    'main',
+    'Supply',
+  )
+  f.size = '20 mm'
+  active(p).features = [f, feature('Female elbow', [[450, 350]], 'elbow', 'East elbow')]
+  p = accept(p, f, '80', 'Surveyed')
+  const book = { version: 1, active: p.id, projects: [p, newWork('West terrace')] }
+  await context.addInitScript(
+    ({ book, key }) => {
+      if (!location.protocol.startsWith('http')) return
+      const get = HTMLCanvasElement.prototype.getContext
+      HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+        return type === 'webgl2' ? null : get.call(this, type, ...args)
+      }
+      if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(book))
+    },
+    { book, key: projectKey },
+  )
+  const page = await context.newPage()
+  page.setDefaultTimeout(8000)
+  const url = server.resolvedUrls.local[0]
+  await page.goto(url)
+  const job = page.locator('dialog.job'),
+    btn = (name, base = job) => base.getByRole('button', { name, exact: true }).first()
+  const click = (name, base = job) => btn(name, base).click()
+  const nav = (name) => click(name, job.locator('.job-tabs'))
+  const input = (name) => job.getByLabel(name, { exact: true })
+  const state = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), projectKey)
+  const shot = async (name) => {
+    if (process.env.SHOTS) await page.screenshot({ path: '.local/' + name + '.png' })
+  }
+  await click('Projects', page.locator('header > nav'))
+  await nav('Materials Check')
+  assert.ok(await btn('Approve estimate').isDisabled())
+  await click('Save draft')
+  await nav('Materials & Stock')
+  await click('Add field count')
+  await input('Stock label').fill('20 mm main')
+  await input('Stock quantity').fill('20')
+  await input('Mapping 20 mm main').selectOption('HDPE-20MM')
+  await job.locator('td input[type=checkbox]').first().check()
+  await input('Purchase unit HDPE-20MM').selectOption('roll')
+  await input('Size (m) HDPE-20MM').fill('25')
+  await input('Quote price HDPE-20MM').fill('12')
+  await input('Quote date HDPE-20MM').fill('2026-12-01')
+  await input('Supplier HDPE-20MM').fill('Field supply')
+  await shot('materials')
+  await nav('Materials Check')
+  await job.getByText('Priced subtotal · SGD 36.00').waitFor()
+  await click('Approve estimate')
+  await shot('check')
+  assert.equal((await state()).projects[0].job.approvals[0].subtotal, 36)
+  await nav('Reports')
+  await job.getByText('Priced subtotal · SGD 36.00', { exact: true }).last().waitFor()
+  await nav('Closeout')
+  const post = async (type, quantity) => {
+    await input('Movement').selectOption(type)
+    await input('Quantity (m)').fill(quantity)
+    if (type === 'Receipt') await input('Receipt total (SGD)').fill('36')
+    if (type === 'Issue' || type === 'Return') await input('Against').selectOption({ index: 1 })
+    await click('Post ' + type.toLowerCase())
+    await job
+      .locator('.move-form [role=status]')
+      .filter({ hasText: type + ' posted' })
+      .waitFor()
+  }
+  await post('Receipt', '75')
+  await post('Reserve', '80')
+  await post('Issue', '80')
+  await post('Return', '1')
+  await click('Save partial closeout')
+  await click('Reopen closeout')
+  assert.equal((await state()).projects[0].job.moves.length, 4)
+  await shot('closeout')
+  console.log(
+    'Draft, estimate approval, consistent report, receipt, reservation, issue, return and closeout passed',
+  )
+  const stale = await context.newPage()
+  await stale.goto(url)
+  await click('Projects', stale.locator('header > nav'))
+  await click('Closeout', stale.locator('.job-tabs'))
+  await post('Reserve', '1')
+  await stale.locator('.job').getByLabel('Quantity (m)', { exact: true }).fill('2')
+  await stale.locator('.job').getByLabel('Receipt total (SGD)').fill('4')
+  await click('Post receipt', stale.locator('.job'))
+  await stale
+    .getByText(/balances reloaded/)
+    .first()
+    .waitFor({ timeout: 6000 })
+  assert.equal((await state()).projects[0].job.moves.length, 5)
+  await stale.close()
+  assert.deepEqual(errors, [])
+  console.log('Stale-tab stock update rejected and reloaded')
+} finally {
+  await browser.close()
+  await server.close()
+}

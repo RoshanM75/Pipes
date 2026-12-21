@@ -1,3 +1,4 @@
+import { amount } from './purchasing.ts'
 import { numeric, resolve, isPipe, type Installed, type Scenario } from './system.ts'
 import {
   active,
@@ -76,7 +77,9 @@ export function replace(p: Work, f: Feature) {
   return editLayout(p, { ...l, features: l.features.map((x) => (x.id === f.id ? f : x)) })
 }
 export function accept(p: Work, f: Feature, value: string, source: string) {
-  if (!line(f) || !numeric(value)) throw Error('Enter a positive length in metres.')
+  if (!active(p).features.some((v) => v.id === f.id && v.kind === f.kind))
+    throw Error('Select a pipe in the current layout.')
+  if (!line(f) || !amount(value, 'm', true)) throw Error('Enter a positive length in metres.')
   const { instance, part } = linked(p, f)
   if (f.instance && (!part || !isPipe(part))) throw Error('Select a compatible installed pipe.')
   if (!part && !f.size.trim()) throw Error('Enter the nominal size before accepting.')

@@ -1,3 +1,4 @@
+import { protectHistory } from './purchasing'
 import { PlanOverview } from './PlanOverview'
 import { pilotProject } from './pilot'
 import { Breakdown } from './Breakdown'
@@ -174,6 +175,7 @@ export function SystemView({
 }) {
   const { pipeline } = useAssembly()
   const [book, setBook] = useState(start)
+  const latest = useRef(book)
   const disk = useRef<string | null | undefined>(undefined)
   if (disk.current === undefined && book)
     try {
@@ -197,18 +199,26 @@ export function SystemView({
   const costs = estimate(items)
   function store(next: Book) {
     try {
-      if (localStorage.getItem(projectKey) !== disk.current) {
-        setProblem('Changes in another tab. Reload before editing.')
+      const stored = localStorage.getItem(projectKey)
+      if (stored !== disk.current || latest.current !== book) {
+        const fresh = loadBook(stored)
+        disk.current = stored
+        latest.current = fresh
+        setBook(fresh)
+        setProblem('Changes detected. Current balances reloaded. Review before retrying.')
         return false
       }
+      if (book) protectHistory(book, next)
       const text = JSON.stringify(next)
+      loadBook(text)
       localStorage.setItem(projectKey, text)
+      latest.current = next
       disk.current = text
       setBook(next)
       setProblem('')
       return true
-    } catch {
-      setProblem('Could not save. Check browser storage space.')
+    } catch (error) {
+      setProblem('Could not save. ' + (error as Error).message)
       return false
     }
   }
@@ -330,6 +340,7 @@ export function SystemView({
       )}
       {book && workspace >= 0 && (
         <Projects
+          conflict={problem}
           target={target}
           initial={workspace}
           book={book}
@@ -557,8 +568,9 @@ export function SystemView({
                       </span>
                     </div>
                     <p className="hint">
-                      Use one currency throughout. Enter pipe prices per metre and fitting prices
-                      per piece. Supply equipment and tank walls are excluded.
+                      Gross installed prices only. Materials Check applies stock, allowances and
+                      order rounding. Enter pipe prices per metre and fitting prices per piece.
+                      Supply equipment and tank walls are excluded.
                     </p>
                   </>
                 )}

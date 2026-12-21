@@ -2,7 +2,6 @@ import { trace } from './traces.ts'
 import { path, warnings } from './routing.ts'
 import {
   analyze,
-  estimate,
   freshProject,
   isPipe,
   numeric,
@@ -11,7 +10,8 @@ import {
   type Project,
   type Scenario,
 } from './system.ts'
-import { catalog } from './catalog.ts'
+import { bill, migrate, validatePurchasing, type Purchasing, type Quote } from './purchasing.ts'
+export { materials } from './purchasing.ts'
 import { alternatives, concerns, stockFile, stockRows } from './sources.ts'
 import type { Part } from './pipelineData.ts'
 
@@ -112,12 +112,12 @@ export type Stock = {
   file: string
   page: number
   name: string
-  quantity: number
+  quantity: number | null
   sku: string
   accepted: boolean
   combined: boolean
 }
-type Snapshot = { id: string; date: string; rows: Stock[] }
+export type Snapshot = { id: string; date: string; rows: Stock[] }
 export type Attachment = { id: string; name: string; missing?: boolean }
 export type Result = {
   id: string
@@ -134,7 +134,7 @@ export type Result = {
   reference: number
   included: boolean
 }
-export type Job = {
+export type Job = Purchasing & {
   version: 1
   client: string
   site: string
@@ -148,7 +148,7 @@ export type Job = {
   active: string
   layouts: Layout[]
   stock: Snapshot
-  quotes: Record<string, { date: string; price: string }>
+  quotes: Record<string, Quote>
   history: Result[]
   files: Attachment[]
   reviews: Record<string, string>
@@ -203,6 +203,16 @@ export function duplicate(p: Work, name = p.name + ' copy') {
   clone.id = uid()
   clone.job.archived = false
   clone.job.history.forEach((r) => (r.project = clone.id))
+  // Copies have a private, independent ledger. Preserve attribution on historical entries.
+  clone.job.shared = false
+  clone.job.stock.id = uid()
+  for (const m of clone.job.moves ?? []) if (m.project === p.id) m.project = clone.id
+  for (const a of clone.job.approvals ?? []) {
+    a.project = clone.id
+    const data = JSON.parse(a.inputs)
+    for (const m of data.moves) if (m.project === p.id) m.project = clone.id
+    a.inputs = JSON.stringify(data)
+  }
   return clone
 }
 export function switchLayout(p: Work, id: string): Work {
@@ -247,67 +257,10 @@ export function editLayout(p: Work, l: Layout, physical = true): Work {
   }
 }
 export const stockKey = (part: Part) => part.name + ' · ' + part.size
-export function catalogKeys(p: Work) {
-  const all = [...p.items.flatMap((i) => resolve(i).parts)]
-  for (let i = 0; i < 7; i++)
-    for (const b of [false, true])
-      for (const n of [false, true]) all.push(...catalog(i, b, n).parts)
-  return Array.from(
-    new Set([
-      ...all.map(stockKey),
-      'Quick-action valve',
-      'HDPE equal tee',
-      'HDPE equal elbow',
-      'End cap',
-      'Microdripper',
-    ]),
-  ).sort()
-}
 export const suspect = (r: Stock) => ['Female Poly Elbow', 'Female Elbow'].includes(r.name)
 export function usable(stock: Stock[], key: string) {
   const accepted = stock.filter((r) => r.sku === key && r.accepted && key)
-  return accepted.reduce((sum, r, i) => sum + (!i || r.combined ? r.quantity : 0), 0)
-}
-export function materials(p: Work) {
-  const groups = new Map<
-    string,
-    { needed: number; missing: number; prices: Set<number>; unit: string }
-  >()
-  for (const l of estimate(p.items).lines) {
-    const key = stockKey(l.part),
-      price = numeric(p.items.find((i) => i.id === l.item)?.inputs[l.part.id]?.price, 'nonnegative')
-    const row = groups.get(key) ?? {
-      needed: 0,
-      missing: 0,
-      prices: new Set<number>(),
-      unit: isPipe(l.part) ? 'm' : 'pcs',
-    }
-    if (l.quantity === undefined) row.missing++
-    else row.needed += l.quantity
-    if (price !== undefined) row.prices.add(price)
-    groups.set(key, row)
-  }
-  return Array.from(groups, ([key, v]) => {
-    const available = usable(p.job.stock.rows, key),
-      buy = Math.max(0, v.needed - available)
-    const quote = p.job.quotes[key]
-    const price = quote?.price
-      ? numeric(quote.price, 'nonnegative')
-      : v.prices.size === 1
-        ? [...v.prices][0]
-        : undefined
-    return {
-      key,
-      needed: v.needed,
-      missing: v.missing,
-      unit: v.unit,
-      available,
-      buy,
-      price,
-      date: quote?.date ?? '',
-      cost: !buy ? 0 : price === undefined ? undefined : buy * price,
-    }
-  })
+  return accepted.reduce((sum, r, i) => sum + (!i || r.combined ? (r.quantity ?? 0) : 0), 0)
 }
 export function linked(p: Work, f: Feature) {
   const instance = p.items.find((i) => i.id === f.instance)
@@ -426,17 +379,16 @@ export function result(p: Work, kind: number, verified = false): Result {
         lengthSource,
         confirmed,
       })),
-    ...(purchase ? { stock: p.job.stock, quotes: p.job.quotes } : { scenario: s }),
+    ...(purchase
+      ? { stock: p.job.stock, quotes: p.job.quotes, moves: p.job.moves, currency: p.job.currency }
+      : { scenario: s }),
   })
   const missing: string[] = []
   let output = ''
   if (purchase) {
-    const lines = materials(p)
-    if (!lines.length) missing.push('Install a module or accept a route')
-    for (const row of lines)
-      if (row.missing || row.cost === undefined || (row.buy && !row.date))
-        missing.push(row.key + ' · check length, price and quote date')
-    output = 'Quoted subtotal ' + lines.reduce((n, x) => n + (x.cost ?? 0), 0).toFixed(2)
+    const current = bill(p)
+    missing.push(...current.checks.filter((c) => c.blocking).map((c) => c.message))
+    output = 'Priced subtotal · ' + current.iso + ' ' + current.subtotal.toFixed(2)
   } else {
     const h = live(p, s)
     missing.push(...h.missing)
@@ -479,7 +431,7 @@ export function csv(rows: (string | number)[][]) {
           const s = String(cell)
           return (
             '"' +
-            (typeof cell === 'string' && /^\s*[=+@-]/.test(s) ? "'" : '') +
+            (typeof cell === 'string' && /^(?:\s*[=+@-]|[\t\r\n])/.test(s) ? "'" : '') +
             s.replaceAll('"', '""') +
             '"'
           )
@@ -499,6 +451,7 @@ export function restore(text: string) {
   const data = JSON.parse(text)
   if (data?.version !== 1 || data.format !== 'pipes.job' || !data.project?.job)
     throw Error('Expected a Pipes job backup v1')
+  data.project.job.shared = false
   const p = loadBook(
     JSON.stringify({ version: 1, active: data.project.id, projects: [data.project] }),
   ).projects[0]
@@ -597,8 +550,7 @@ export function loadBook(raw: string | null): Book {
       strings(r, 'sku name file')
       if (
         (r.accepted && !r.sku) ||
-        !Number.isFinite(r.quantity) ||
-        r.quantity < 0 ||
+        (r.quantity === null ? r.accepted : !Number.isFinite(r.quantity) || r.quantity < 0) ||
         !Number.isInteger(r.page) ||
         typeof r.accepted !== 'boolean' ||
         typeof r.combined !== 'boolean'
@@ -687,7 +639,21 @@ export function loadBook(raw: string | null): Book {
           throw Error('Invalid map geometry')
       }
     }
+    migrate(p)
+    validatePurchasing(p)
     return p
   })
+  const shared = projects.filter((p) => p.job.shared)
+  const state = (v: Work) => JSON.stringify([v.job.stock, v.job.moves ?? []])
+  if (shared.some((v) => state(v) !== state(shared[0])))
+    throw Error('Shared inventory versions disagree')
+  for (const p of shared)
+    for (const m of p.job.moves ?? [])
+      if (
+        !shared.some(
+          (owner) => owner.id === m.project && owner.job.layouts.some((l) => l.id === m.layout),
+        )
+      )
+        throw Error('Unknown inventory owner')
   return { ...b, projects }
 }
